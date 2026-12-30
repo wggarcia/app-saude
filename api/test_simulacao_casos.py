@@ -112,3 +112,32 @@ class DemonstracaoGovernoTests(_OwnerSharesDefaultMixin, TestCase):
         self.assertEqual(self.client.get(self.ROTA).status_code, 401)
         self._entrar(Empresa.TIPO_EMPRESA)
         self.assertEqual(self.client.get(self.ROTA).status_code, 403)
+
+
+class SimulacaoEstandeTests(_OwnerSharesDefaultMixin, TestCase):
+    databases = {"default", "owner"}
+    COMANDO = "api.management.commands.simulacao_estande_riw.time.sleep"
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        epidemiologia.clear_panorama_cache()
+        self.empresa = _empresa_app_publico()
+        RegistroSintoma.objects.create(
+            empresa=self.empresa, febre=True, cidade="Niterói", estado="Rio de Janeiro")
+
+    def _rodar(self):
+        call_command("simulacao_estande_riw", duracao=10, pico=2,
+                     stdout=StringIO(), stderr=StringIO())
+
+    def test_ciclo_completo_remove_so_os_simulados(self):
+        with patch(self.COMANDO):
+            self._rodar()
+        self.assertEqual(RegistroSintoma.objects.count(), 1)
+
+    def test_interrupcao_remove_os_simulados(self):
+        for erro in (KeyboardInterrupt, SystemExit(129)):
+            with patch(self.COMANDO, side_effect=[None, None, erro]):
+                with self.assertRaises((KeyboardInterrupt, SystemExit)):
+                    self._rodar()
+            self.assertEqual(RegistroSintoma.objects.count(), 1)

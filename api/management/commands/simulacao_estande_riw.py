@@ -33,6 +33,8 @@ IMPORTANTE — onde os dados aparecem:
 """
 
 import random
+import signal
+import threading
 import time
 
 from django.core.management import call_command
@@ -196,6 +198,11 @@ def _remover_lote(empresa, n):
     return len(ids)
 
 
+def _encerrar(signum, _frame):
+    # Vira exceção para o `finally` da simulação rodar a limpeza.
+    raise SystemExit(128 + signum)
+
+
 class Command(BaseCommand):
     help = "Simulação ao vivo para o estande da RIW 2026 — mapa enche e esvazia em ~5 min."
 
@@ -261,7 +268,27 @@ class Command(BaseCommand):
             ))
             return
 
-        self._rodar_simulacao(empresa, options["duracao"], options["pico"])
+        # Interromper no meio (Ctrl+C, SSH que cai, kill) deixava os casos
+        # simulados no mapa e no app da população como se fossem reais.
+        # Só `kill -9` ou queda do servidor escapam: aí é rodar --limpar.
+        anteriores = {}
+        if threading.current_thread() is threading.main_thread():
+            for sinal in (signal.SIGTERM, signal.SIGHUP):
+                anteriores[sinal] = signal.signal(sinal, _encerrar)
+        concluiu = False
+        try:
+            self._rodar_simulacao(empresa, options["duracao"], options["pico"])
+            concluiu = True
+        finally:
+            if not concluiu:
+                # Antes de qualquer escrita na tela: com o SSH caído, ela falha.
+                _rs_base_qs().filter(empresa=empresa, fonte_referencia=SOURCE_MARKER).delete()
+                clear_panorama_cache()
+                ProjecaoDispersao.objects.all().delete()
+            for sinal, anterior in anteriores.items():
+                signal.signal(sinal, anterior)
+            if not concluiu:
+                self.stderr.write("Simulação interrompida. Casos simulados removidos.")
 
     def _rodar_simulacao(self, empresa, duracao_total, pico_por_regiao):
         # Limpar registros antigos antes de começar
