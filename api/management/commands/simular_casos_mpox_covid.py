@@ -43,6 +43,10 @@ from django.utils import timezone
 
 MARCA = "simulacao-mpox-covid"
 
+# Peso de cada hora do dia (0h a 23h), no fuso local: concentra no período acordado.
+PESO_HORA = [1, 1, 1, 1, 1, 2, 4, 7, 9, 10, 10, 9,
+             8, 9, 10, 10, 9, 8, 7, 6, 5, 4, 3, 2]
+
 # Bairros por município, com coordenada aproximada do bairro.
 # Aproximada de propósito: é simulação, e a precisão de rua não acrescenta
 # nada ao mapa de bairro. O jitter abaixo espalha os casos dentro do bairro.
@@ -241,7 +245,9 @@ class Command(BaseCommand):
                 "MODO SIMULAÇÃO — nada será gravado (use --aplicar).\n"))
 
         marca = "%s-%s" % (MARCA, timezone.localtime().strftime("%Y%m%d"))
-        agora = timezone.now()
+        # Hora LOCAL: os pesos por horário abaixo descrevem o dia de quem envia.
+        # Em UTC, o pico das 9h às 16h caía entre 6h e 13h de Brasília.
+        agora = timezone.localtime()
         alvos = ["Mpox"] * n_mpox + ["COVID-19"] * n_covid
         rnd.shuffle(alvos)
 
@@ -292,12 +298,16 @@ class Command(BaseCommand):
             # hora só foi o que denunciou a carga anterior.
             peso_dia = [(i + 1) ** 1.5 for i in range(dias)]
             dia = rnd.choices(range(dias), weights=peso_dia)[0]
-            hora = rnd.choices(range(24),
-                               weights=[1, 1, 1, 1, 1, 2, 4, 7, 9, 10, 10, 9,
-                                        8, 9, 10, 10, 9, 8, 7, 6, 5, 4, 3, 2])[0]
             quando = agora - timedelta(days=dias - 1 - dia)
+            # Hoje só vale até agora: caso com horário futuro denuncia a simulação
+            # e distorce as contagens das últimas 24 h.
+            hoje = quando.date() == agora.date()
+            horas = agora.hour + 1 if hoje else 24
+            hora = rnd.choices(range(horas), weights=PESO_HORA[:horas])[0]
             quando = quando.replace(hour=hora, minute=rnd.randrange(60),
                                     second=rnd.randrange(60))
+            if quando > agora:  # só acontece na hora corrente
+                quando = quando.replace(minute=rnd.randrange(agora.minute + 1), second=0)
 
             datas.append(quando)
             registros.append(RegistroSintoma(
