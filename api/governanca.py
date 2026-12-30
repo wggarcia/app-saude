@@ -147,7 +147,14 @@ def api_matriz_decisao(request):
 
 
 def api_auditoria_institucional(request):
-    registros = AuditoriaInstitucional.objects.select_related("empresa")[:100]
+    # Só o dono da plataforma vê a trilha de todos; a empresa vê a própria.
+    registros = AuditoriaInstitucional.objects.select_related("empresa")
+    if not getattr(request, "dono_saas", None):
+        empresa = getattr(request, "empresa", None)
+        if not empresa:
+            return JsonResponse({"erro": "Não autenticado"}, status=401)
+        registros = registros.filter(empresa=empresa)
+    registros = registros[:100]
     return JsonResponse({
         "auditoria": [
             {

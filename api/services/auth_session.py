@@ -311,7 +311,9 @@ def empresa_autenticada_from_request(request):
 
     try:
         payload, empresa, principal = resolver_sessao_empresa_por_token(token)
-        if principal.sessao_ativa_chave and payload.get("session_key") != principal.sessao_ativa_chave:
+        # Conta sem sessão aberta (logout) não autentica ninguém: o token antigo e os
+        # tokens de trabalhador/paciente, que não têm session_key, são recusados.
+        if not payload.get("session_key") or payload["session_key"] != principal.sessao_ativa_chave:
             return None
         return empresa
     except Exception:
@@ -329,7 +331,7 @@ def dono_autenticado_from_request(request):
 
     try:
         payload, dono = resolver_sessao_owner_por_token(token)
-        if dono.sessao_ativa_chave and payload.get("session_key") != dono.sessao_ativa_chave:
+        if not payload.get("session_key") or payload["session_key"] != dono.sessao_ativa_chave:
             return None
         return dono
     except Exception:

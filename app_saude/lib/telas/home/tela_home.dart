@@ -240,19 +240,24 @@ class _TelaPainelCidadaoState extends State<TelaPainelCidadao>
         base: updatedBase,
       );
       final resumoData = await resumoFuture;
-      var alertas = await PublicApiService.fetchAlertas(
-        cidade: (radarPreferido['local'] as Map<String, dynamic>?)?['cidade']
-            ?.toString(),
-        estado: (radarPreferido['local'] as Map<String, dynamic>?)?['estado']
-            ?.toString(),
-        bairro: (radarPreferido['local'] as Map<String, dynamic>?)?['bairro']
-            ?.toString(),
-      );
-      if (alertas.isEmpty) {
-        alertas = await PublicApiService.fetchAlertas();
+      // null = a consulta falhou: mantém o que já está na tela e na caixa.
+      List<dynamic>? alertas;
+      final localPreferido =
+          radarPreferido['local'] as Map<String, dynamic>? ?? {};
+      try {
+        alertas = await PublicApiService.fetchAlertas(
+          cidade: localPreferido['cidade']?.toString(),
+          estado: localPreferido['estado']?.toString(),
+          bairro: localPreferido['bairro']?.toString(),
+        );
+        if (alertas.isEmpty) {
+          alertas = await PublicApiService.fetchAlertas();
+        }
+      } catch (_) {
+        alertas = null;
       }
       final dismissedKeys = await AlertaInboxService.loadRadarDismissedKeys();
-      final alertasFiltrados = alertas.where((item) {
+      final alertasFiltrados = (alertas ?? alertasPublicos).where((item) {
         return !dismissedKeys.contains(
           AlertaInboxService.alertKey(Map<String, dynamic>.from(item as Map)),
         );
@@ -276,7 +281,7 @@ class _TelaPainelCidadaoState extends State<TelaPainelCidadao>
         cidade: pushLocal['cidade']?.toString(),
         bairro: pushLocal['bairro']?.toString(),
       );
-      await _notificarNovosAlertas(alertas);
+      if (alertas != null) await _notificarNovosAlertas(alertas);
     } catch (_) {
       try {
         final modo = await RegiaoBaseService.obterModoMonitoramento();

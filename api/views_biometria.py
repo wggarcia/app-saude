@@ -163,13 +163,12 @@ def api_biometria_confirmar_entrega(request, entrega_id):
         return JsonResponse({"erro": "Método não permitido"}, status=405)
 
     # Dual auth: empresa (painel web) ou funcionário (app mobile)
-    empresa = _empresa(request)
-    func = None
-    if not empresa:
-        from .views_funcionario_portal import _autenticar_funcionario
-        func = _autenticar_funcionario(request)
-        if not func:
-            return JsonResponse({"erro": "Não autenticado"}, status=403)
+    # O middleware marca o trabalhador em request.funcionario_app; nesse caso a
+    # busca abaixo fica restrita às entregas dele.
+    func = getattr(request, "funcionario_app", None)
+    empresa = None if func else _empresa(request)
+    if not func and not empresa:
+        return JsonResponse({"erro": "Não autenticado"}, status=403)
 
     try:
         from .models import EntregaEPI, BiometriaFuncionario

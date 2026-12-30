@@ -1,4 +1,3 @@
-import json
 import logging
 from datetime import date, timedelta
 
@@ -8,6 +7,7 @@ from django.views.decorators.http import require_http_methods
 
 from .access_control import api_requer_permissao_modulo, get_setor, principal_pode_operacao_setorial, api_requer_feature
 from .services.auth_session import empresa_autenticada_from_request
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ def api_cras_unidades(request):
         return JsonResponse({"total": qs.count(), "unidades": [_cras_dict(u) for u in qs]})
 
     if request.method == "POST":
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         u = UnidadeCRAS.objects.create(
             empresa=empresa,
             nome=body.get("nome", "").strip(),
@@ -118,7 +118,7 @@ def api_cras_unidade_detalhe(request, cras_id):
         return JsonResponse(_cras_dict(u))
 
     if request.method in ("PUT", "PATCH"):
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         campos = ["nome", "codigo_cras", "cnes", "endereco", "bairro", "municipio",
                   "cep", "telefone", "email", "responsavel_tecnico", "ativo"]
         for c in campos:
@@ -175,7 +175,7 @@ def api_cras_familias(request):
     if request.method == "POST":
         from .utils import validar_cpf_cadastro
         from .models import UnidadeCRAS
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         cpf = body.get("responsavel_cpf", "").replace(".", "").replace("-", "").strip()
         ok, erro = validar_cpf_cadastro(cpf, empresa)
         if not ok:
@@ -234,7 +234,7 @@ def api_cras_familia_reativar(request, familia_id):
     if f.situacao != "suspensa":
         return JsonResponse({"erro": "Este cadastro não está suspenso"}, status=400)
 
-    body = json.loads(request.body or "{}")
+    body = ler_corpo(request)
     from .services.antifraude_residencia import contestar_suspensao
     contestar_suspensao(familia=f, revisado_por=body.get("revisado_por", ""))
     return JsonResponse({"status": "reativado", "id": f.id, **_familia_dict(f)})
@@ -287,7 +287,7 @@ def api_cras_familia_detalhe(request, familia_id):
         return JsonResponse(_familia_dict(f))
 
     if request.method in ("PUT", "PATCH"):
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         campos_str = ["numero_prontuario", "responsavel_nome", "responsavel_nis",
                       "responsavel_cns", "responsavel_telefone", "endereco", "bairro",
                       "cadUnico_numero_seq", "situacao", "observacoes"]
@@ -354,7 +354,7 @@ def api_cras_atendimentos(request):
 
     if request.method == "POST":
         from .models import FamiliaCRAS, UnidadeCRAS
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         if not FamiliaCRAS.objects.filter(id=body["familia_id"], empresa=empresa).exists():
             return JsonResponse({"erro": "Família CRAS não encontrada para esta empresa"}, status=400)
         if not _pertence(UnidadeCRAS, body.get("unidade_cras_id"), empresa):
@@ -396,7 +396,7 @@ def api_cras_atendimento_detalhe(request, atendimento_id):
         return JsonResponse(_atendimento_dict(a))
 
     if request.method in ("PUT", "PATCH"):
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         for c in ["tecnico_nome", "tecnico_cargo", "objetivo", "descricao", "encaminhamento", "tipo"]:
             if c in body:
                 setattr(a, c, body[c].strip() if isinstance(body[c], str) else body[c])
@@ -447,7 +447,7 @@ def api_cras_visitas(request):
 
     if request.method == "POST":
         from .models import FamiliaCRAS
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         if not FamiliaCRAS.objects.filter(id=body["familia_id"], empresa=empresa).exists():
             return JsonResponse({"erro": "Família CRAS não encontrada para esta empresa"}, status=400)
         v = VisitaDomiciliarSocial.objects.create(

@@ -54,6 +54,7 @@ class _TelaComunicadosState extends State<TelaComunicados> {
     if (comunicado['lido'] == true) return;
     try {
       await FuncionarioSstService.marcarComunicadoLido(comunicado['id'] as int);
+      if (!mounted) return;
       setState(() {
         comunicado['lido'] = true;
         _naoLidos = (_naoLidos - 1).clamp(0, 999);

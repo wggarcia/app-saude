@@ -14,7 +14,6 @@ Notificação de Reação Transfusional:
   Ref: ANVISA — Manual NOTIVISA Hemovigilância (RDC 34/2014, art. 83)
 """
 import base64
-import json
 import logging
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
@@ -27,6 +26,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
+from .services.rls import fk_do_tenant
 from .services.auth_session import empresa_autenticada_from_request as get_empresa
 from .utils import validar_cpf_cadastro
 from .access_control import (
@@ -34,6 +34,7 @@ from .access_control import (
     api_requer_feature, get_setor, requer_setor, requer_feature_pacote,
     requer_operacao_page, requer_permissao_modulo,
 )
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +145,7 @@ def api_hemo_bolsas(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     with transaction.atomic():
         bolsa = BolsaSangue.objects.create(
             empresa=empresa,
@@ -198,7 +199,7 @@ def api_hemo_bolsa_detalhe(request, bolsa_id):
             "obs": bolsa.obs,
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["status", "tipo_abo", "fator_rh", "volume_ml", "isbt128", "obs"]
     for c in campos:
         if c in data:
@@ -258,7 +259,7 @@ def api_hemo_solicitacoes(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     with transaction.atomic():
         ok_cpf, erro_cpf = validar_cpf_cadastro(data.get("cpf_paciente", ""), empresa)
         if not ok_cpf:
@@ -324,7 +325,7 @@ def api_hemo_transfusoes(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     try:
         bolsa = BolsaSangue.objects.get(id=data["bolsa_id"], empresa=empresa)
     except BolsaSangue.DoesNotExist:
@@ -340,6 +341,8 @@ def api_hemo_transfusoes(request):
         ok_cpf, erro_cpf = validar_cpf_cadastro(data.get("cpf_paciente", ""), empresa)
         if not ok_cpf:
             return JsonResponse({"erro": erro_cpf}, status=400)
+        if not fk_do_tenant(TransfusaoPaciente, "solicitacao", data.get("solicitacao_id"), empresa):
+            return JsonResponse({"erro": "Solicitação não encontrada"}, status=400)
         transf = TransfusaoPaciente.objects.create(
             empresa=empresa,
             bolsa=bolsa,
@@ -405,11 +408,13 @@ def api_hemo_reacoes(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     with transaction.atomic():
         ok_cpf, erro_cpf = validar_cpf_cadastro(data.get("cpf_paciente", ""), empresa)
         if not ok_cpf:
             return JsonResponse({"erro": erro_cpf}, status=400)
+        if not fk_do_tenant(ReacaoTransfusional, "transfusao", data.get("transfusao_id"), empresa):
+            return JsonResponse({"erro": "Transfusão não encontrada"}, status=400)
         reacao = ReacaoTransfusional.objects.create(
             empresa=empresa,
             transfusao_id=data.get("transfusao_id"),

@@ -1,6 +1,10 @@
+import hashlib
+import hmac
 import json
 import uuid
 import logging
+
+from django.conf import settings
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -18,15 +22,50 @@ from .views_dashboard import _empresa_autenticada
 
 logger = logging.getLogger(__name__)
 
-# Namespace UUID fixo para derivação determinística de alias_publico.
-# Garante que o mesmo (empresa_id, func_id) sempre gera o mesmo UUID opaco.
-# Opaco = não enumerável sem conhecer o namespace (ao contrário de sst-{id}).
+# Formatos antigos do código do colaborador, que podem ser calculados por quem conhece
+# os ids. Não abrem mais o chat: a rota é pública e o código é a única credencial.
 _SST_ALIAS_NS = uuid.UUID("a5e0b2c3-d1f4-4e6a-8b7c-9d2e3f4a5b6c")
 
 
-def _alias_uuid_para_func(empresa_id: int, func_id: int) -> str:
-    """Gera código UUID5 opaco e determinístico para um colaborador SST."""
+def _alias_uuid_antigo(empresa_id: int, func_id: int) -> str:
     return str(uuid.uuid5(_SST_ALIAS_NS, f"{empresa_id}:{func_id}"))
+
+
+def _alias_previsivel(codigo: str) -> bool:
+    if codigo.startswith("sst-"):
+        return True
+    try:
+        return uuid.UUID(codigo).version == 5
+    except ValueError:
+        return False
+
+
+def _codigo_alias_func(empresa_id: int, func_id: int) -> str:
+    """Código do colaborador: estável e impossível de calcular sem o segredo do servidor."""
+    return hmac.new(
+        settings.SECRET_KEY.encode(),
+        f"alias-colaborador:{empresa_id}:{func_id}".encode(),
+        hashlib.sha256,
+    ).hexdigest()[:40]
+
+
+def alias_do_funcionario(func):
+    """Alias de chat do funcionário. Converte o registro antigo, se houver, para o
+    código novo, mantendo a conversa."""
+    codigo = _codigo_alias_func(func.empresa_id, func.id)
+    aliases = ColaboradorAliasCorporativo.objects.filter(empresa_id=func.empresa_id)
+    alias = aliases.filter(alias_publico=codigo).first()
+    if alias:
+        return alias
+    for antigo in (_alias_uuid_antigo(func.empresa_id, func.id), f"sst-{func.id}"):
+        alias = aliases.filter(alias_publico=antigo).first()
+        if alias:
+            alias.alias_publico = codigo
+            alias.save(update_fields=["alias_publico", "atualizado_em"])
+            return alias
+    return aliases.get_or_create(
+        alias_publico=codigo, defaults={"empresa_id": func.empresa_id},
+    )[0]
 
 
 # ─── helpers ──────────────────────────────────────────────────────────────────
@@ -35,8 +74,8 @@ def _resolve_nome_alias(alias_publico, empresa=None):
     """Resolve alias_publico → nome real do FuncionarioSST.
 
     Suporta dois formatos:
-    • UUID5 (novo, seguro): busca por reverse-compute de todos os employees da empresa.
-    • sst-{id} (legado, mantido por backward compat): extrai o id diretamente.
+    • código atual e UUID5 antigo: recalcula para cada funcionário da empresa.
+    • sst-{id} (legado): extrai o id diretamente, só dentro da própria empresa.
     Se empresa não for fornecida ou o resolve falhar, retorna o próprio alias_publico.
     """
     if not alias_publico:
@@ -45,18 +84,22 @@ def _resolve_nome_alias(alias_publico, empresa=None):
     # Formato legado — mantém leitura de registros antigos
     if alias_publico.startswith("sst-"):
         try:
-            func = FuncionarioSST.objects.filter(id=int(alias_publico[4:])).first()
+            func = FuncionarioSST.objects.filter(
+                id=int(alias_publico[4:]), empresa=empresa,
+            ).first() if empresa else None
             if func:
                 return func.nome
         except (ValueError, Exception):
             pass
         return alias_publico
 
-    # Formato UUID5 — faz reverse-lookup limitado à empresa (O(n) employees)
+    # Demais formatos — faz reverse-lookup limitado à empresa (O(n) employees)
     if empresa:
         try:
             for func in FuncionarioSST.objects.filter(empresa=empresa, ativo=True).only("id", "nome"):
-                if _alias_uuid_para_func(empresa.id, func.id) == alias_publico:
+                if alias_publico in (
+                    _codigo_alias_func(empresa.id, func.id), _alias_uuid_antigo(empresa.id, func.id),
+                ):
                     return func.nome
         except Exception:
             pass
@@ -157,17 +200,10 @@ def api_colaboradores_comunicacao(request):
     if funcionarios.exists():
         colaboradores = []
         for func in funcionarios:
-            # SEGURANÇA: alias opaco derivado via UUID5 com namespace secreto.
-            # Não é enumerável (ao contrário do antigo sst-{id}).
-            # O mesmo (empresa.id, func.id) sempre produz o mesmo UUID — estável.
-            alias_code = _alias_uuid_para_func(empresa.id, func.id)
-            alias, _ = ColaboradorAliasCorporativo.objects.get_or_create(
-                empresa=empresa,
-                alias_publico=alias_code,
-            )
+            alias = alias_do_funcionario(func)
             colaboradores.append({
                 "id": alias.id,
-                "alias_codigo": alias_code,
+                "alias_codigo": alias.alias_publico,
                 "nome": func.nome,
                 "cargo": func.cargo or "",
             })
@@ -320,6 +356,8 @@ def api_encerrar_video(request, sessao_id):
 # ─── Colaborador-side pages ───────────────────────────────────────────────────
 
 def _resolve_alias(codigo):
+    if _alias_previsivel(codigo):
+        return None
     from .services.rls import localizar_e_fixar
     return localizar_e_fixar(
         ColaboradorAliasCorporativo, lambda a: a.empresa_id,
@@ -330,7 +368,12 @@ def _resolve_alias(codigo):
 def colaborador_chat(request, codigo):
     alias = _resolve_alias(codigo)
     if not alias:
-        return redirect("/")
+        # Link do app web: traz o código da empresa, não o do colaborador.
+        from .views_corporativo import alias_do_navegador
+        _empresa, alias = alias_do_navegador(request, codigo)
+        if not alias:
+            return redirect("/")
+        return redirect(f"/colaborador/c/{alias.alias_publico}/chat/")
     sala = _get_or_create_sala_direta(alias.empresa, alias)
     return render(request, "colaborador_chat.html", {
         "codigo": codigo,
@@ -359,10 +402,7 @@ def colaborador_video(request, codigo, sala):
 
 # ─── Colaborador-side API ─────────────────────────────────────────────────────
 
-def api_colab_mensagens(request, codigo):
-    alias = _resolve_alias(codigo)
-    if not alias:
-        return JsonResponse({"erro": "não encontrado"}, status=404)
+def _ler_mensagens(request, alias):
     sala = _get_or_create_sala_direta(alias.empresa, alias)
     # mark empresa messages as read
     sala.mensagens.filter(origem=MensagemChat.ORIGEM_EMPRESA, lida=False).update(lida=True)
@@ -378,17 +418,13 @@ def api_colab_mensagens(request, codigo):
     return JsonResponse({"mensagens": [_mensagem_json(m) for m in qs]})
 
 
-def api_colab_enviar(request, codigo):
-    alias = _resolve_alias(codigo)
-    if not alias:
-        return JsonResponse({"erro": "não encontrado"}, status=404)
+def _enviar_mensagem_colaborador(request, alias):
     if request.method != "POST":
         return JsonResponse({"erro": "método não permitido"}, status=405)
     try:
-        data = json.loads(request.body)
-    except Exception:
+        texto = str(json.loads(request.body).get("texto") or "").strip()
+    except (ValueError, AttributeError):
         return JsonResponse({"erro": "JSON inválido"}, status=400)
-    texto = data.get("texto", "").strip()
     if not texto:
         return JsonResponse({"erro": "mensagem vazia"}, status=400)
     sala = _get_or_create_sala_direta(alias.empresa, alias)
@@ -398,6 +434,36 @@ def api_colab_enviar(request, codigo):
         texto=texto[:2000],
     )
     return JsonResponse({"mensagem": _mensagem_json(msg)})
+
+
+def api_colab_mensagens(request, codigo):
+    alias = _resolve_alias(codigo)
+    if not alias:
+        return JsonResponse({"erro": "não encontrado"}, status=404)
+    return _ler_mensagens(request, alias)
+
+
+@csrf_exempt  # rota pública: a credencial é o código no URL, não um cookie
+def api_colab_enviar(request, codigo):
+    alias = _resolve_alias(codigo)
+    if not alias:
+        return JsonResponse({"erro": "não encontrado"}, status=404)
+    return _enviar_mensagem_colaborador(request, alias)
+
+
+# ─── App do trabalhador (autenticado pelo token do trabalhador) ───────────────
+
+@csrf_exempt
+def funcionario_chat(request):
+    """GET /api/funcionario/chat — mensagens (?desde=<iso>) | POST {texto} — envia."""
+    from .views_funcionario_portal import _autenticar_funcionario
+    func = _autenticar_funcionario(request)
+    if not func:
+        return JsonResponse({"erro": "não autenticado"}, status=401)
+    alias = alias_do_funcionario(func)
+    if request.method == "GET":
+        return _ler_mensagens(request, alias)
+    return _enviar_mensagem_colaborador(request, alias)
 
 
 def api_colab_video_ativa(request, codigo):

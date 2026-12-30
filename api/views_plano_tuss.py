@@ -3,7 +3,6 @@ TUSS + Rol ANS + NIP
 Catálogo TUSS, cobertura obrigatória Rol ANS (RN 465/2021), Diretrizes de
 Utilização e Notificação Intermediária de Pendência — ANS RN 389/2015.
 """
-import json
 import logging
 from datetime import date, timedelta
 
@@ -14,9 +13,11 @@ from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
+from .services.rls import fk_do_tenant
 from .services.auth_session import empresa_autenticada_from_request as get_empresa
 from .utils import validar_cpf_cadastro
 from .access_control import requer_setor, requer_feature_pacote, requer_operacao_page, requer_permissao_modulo
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +156,7 @@ def api_tuss_procedimentos(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     try:
         proc, created = ProcedimentoTUSS.objects.get_or_create(
             empresa=empresa,
@@ -223,7 +224,7 @@ def api_rol_coberturas(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     try:
         proc = ProcedimentoTUSS.objects.get(id=data["procedimento_id"], empresa=empresa)
     except ProcedimentoTUSS.DoesNotExist:
@@ -285,7 +286,7 @@ def api_tuss_diretrizes(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     try:
         proc = ProcedimentoTUSS.objects.get(id=data["procedimento_id"], empresa=empresa)
     except ProcedimentoTUSS.DoesNotExist:
@@ -412,7 +413,7 @@ def api_nip_lista(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
 
     # Protocolo sequencial
     total = NotificacaoNIP.objects.filter(empresa=empresa).count() + 1
@@ -425,6 +426,8 @@ def api_nip_lista(request):
         ok_cpf, erro_cpf = validar_cpf_cadastro(data.get("cpf_beneficiario", ""), empresa)
         if not ok_cpf:
             return JsonResponse({"erro": erro_cpf}, status=400)
+        if not fk_do_tenant(NotificacaoNIP, "procedimento", data.get("procedimento_id"), empresa):
+            return JsonResponse({"erro": "Procedimento não encontrado"}, status=400)
         nip = NotificacaoNIP.objects.create(
             empresa=empresa,
             numero_nip=numero_nip,
@@ -487,7 +490,7 @@ def api_nip_detalhe(request, nip_id):
             "resposta": resposta,
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["status", "obs_interna"]
     for c in campos:
         if c in data:
@@ -513,7 +516,7 @@ def api_nip_responder(request, nip_id):
     if hasattr(nip, "resposta"):
         return JsonResponse({"erro": "NIP já respondida"}, status=400)
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     with transaction.atomic():
         resp = RespostaNIP.objects.create(
             empresa=empresa,

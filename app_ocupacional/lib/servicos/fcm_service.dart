@@ -14,7 +14,7 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 }
 
 class FcmService {
-  static final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+  static FirebaseMessaging get _messaging => FirebaseMessaging.instance;
 
   /// Inicializa FCM: solicita permissão, registra handlers e envia token ao backend.
   static Future<void> inicializar() async {
@@ -61,6 +61,16 @@ class FcmService {
       );
     } catch (_) {
       // Silencioso — push é funcionalidade adicional, não crítica
+    }
+  }
+
+  /// Invalida o token deste aparelho. Sem isto, quem saiu da conta continuaria
+  /// recebendo aqui os avisos de saúde dela. O próximo login gera outro token.
+  static Future<void> esquecerAparelho() async {
+    try {
+      await _messaging.deleteToken().timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Sem Firebase ou sem rede: a saída da conta segue mesmo assim.
     }
   }
 }

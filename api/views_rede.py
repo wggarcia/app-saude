@@ -17,18 +17,8 @@ def get_empresa(request):
     empresa = getattr(request, 'empresa', None)
     if empresa:
         return empresa
-    # Fallback: try auth_token cookie
-    from django.conf import settings
-    import jwt as pyjwt
-    token = request.COOKIES.get('auth_token')
-    if not token:
-        return None
-    try:
-        payload = pyjwt.decode(token, settings.JWT_SECRET_KEY, algorithms=['HS256'])
-        from .models import Empresa
-        return Empresa.objects.filter(id=payload.get('empresa_id')).first()
-    except Exception:
-        return None
+    from .services.auth_session import empresa_autenticada_from_request
+    return empresa_autenticada_from_request(request)
 
 
 def get_unidade(empresa):

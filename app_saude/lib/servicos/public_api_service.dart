@@ -112,7 +112,8 @@ class PublicApiService {
     final response =
         await http.get(_uri('/api/public/alertas', query)).timeout(_timeout);
     if (response.statusCode != 200) {
-      return <dynamic>[];
+      // Falha não é "nenhum alerta": lista vazia apagaria os alertas já salvos.
+      throw Exception('Não foi possível carregar os alertas.');
     }
     final data = _decodeObject(response.body);
     final alertas = (data['alertas'] as List<dynamic>? ?? <dynamic>[]);

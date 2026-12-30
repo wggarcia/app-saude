@@ -175,6 +175,8 @@ def api_resultado_importar(request):
             data["resultado"], data.get("valor_referencia", "")
         )
 
+        if not fk_do_tenant(ResultadoExameLaboratorio, "vinculado_aso", data.get("vinculado_aso_id"), empresa):
+            return JsonResponse({"erro": "ASO não encontrado"}, status=400)
         resultado = ResultadoExameLaboratorio.objects.create(
             empresa=empresa,
             funcionario=func,
@@ -395,6 +397,7 @@ def api_laboratorio_kpis(request):
 
 # ── Página HTML ───────────────────────────────────────────────────────────────
 
+from .services.rls import fk_do_tenant
 from .access_control import requer_permissao_modulo
 
 

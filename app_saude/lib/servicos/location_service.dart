@@ -245,7 +245,7 @@ class LocationService {
       if (abriuApp) {
         return abriuApp;
       }
-      return Geolocator.openLocationSettings();
+      return await Geolocator.openLocationSettings();
     } catch (_) {
       return false;
     }

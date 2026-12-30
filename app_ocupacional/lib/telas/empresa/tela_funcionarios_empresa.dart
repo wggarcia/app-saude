@@ -1,10 +1,6 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
-import '../../config.dart';
-import '../../servicos/empresa_auth_service.dart';
+import '../../servicos/empresa_sst_service.dart';
 
 class TelaFuncionariosEmpresa extends StatefulWidget {
   const TelaFuncionariosEmpresa({super.key});
@@ -36,19 +32,14 @@ class _TelaFuncionariosEmpresaState extends State<TelaFuncionariosEmpresa> {
   Future<void> _carregar() async {
     setState(() { _loading = true; _erro = null; });
     try {
-      final token = await EmpresaAuthService.token();
-      final r = await http.get(
-        Uri.parse('${Config.baseUrl}/api/sst/funcionarios?limit=500'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-      if (r.statusCode == 200) {
-        final data = jsonDecode(r.body) as Map<String, dynamic>;
-        final lista = List<Map<String, dynamic>>.from(data['funcionarios'] ?? []);
-        setState(() { _funcionarios = lista; _filtrados = lista; });
-      } else {
-        throw Exception('Erro ${r.statusCode}');
-      }
+      final dados = await EmpresaSstService.funcionarios();
+      if (!mounted) return;
+      setState(() {
+        _funcionarios = List<Map<String, dynamic>>.from(dados['funcionarios'] ?? []);
+      });
+      _filtrar();
     } catch (e) {
+      if (!mounted) return;
       setState(() => _erro = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _loading = false);

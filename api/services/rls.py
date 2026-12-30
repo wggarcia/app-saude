@@ -92,3 +92,20 @@ def tenant_temporario(empresa_id):
     with preservar_tenant():
         fixar_tenant(empresa_id)
         yield
+
+
+def fk_do_tenant(model, campo, valor, empresa):
+    """True se o id recebido do cliente para a FK `campo` de `model` for vazio,
+    apontar para um registro da própria empresa ou para uma tabela sem empresa
+    (catálogo). Sem esta checagem, um cliente vincula o registro dele ao id de
+    outro cliente e o dado relacionado aparece nas respostas seguintes."""
+    if not valor:
+        return True
+    alvo = model._meta.get_field(campo).related_model
+    filtro = {"pk": valor}
+    if any(f.name == "empresa" for f in alvo._meta.get_fields()):
+        filtro["empresa"] = empresa
+    try:
+        return alvo.objects.filter(**filtro).exists()
+    except (TypeError, ValueError):
+        return False

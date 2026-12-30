@@ -10,7 +10,6 @@ Transmissão ao SISAB:
   No sentido inverso, visitas já registradas no PEC entram pela ingestão
   (api_ingestao_visitas_pec) e nunca são reexportadas.
 """
-import json
 import logging
 import time
 import uuid
@@ -25,6 +24,7 @@ from django.views.decorators.http import require_http_methods
 from .services.auth_session import empresa_autenticada_from_request as get_empresa
 from .access_control import api_requer_permissao_modulo
 from .utils import validar_cpf_cadastro
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +82,7 @@ def api_acs_lista(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     ok_cpf, erro_cpf = validar_cpf_cadastro(data.get("cpf", ""), empresa)
     if not ok_cpf:
         return JsonResponse({"erro": erro_cpf}, status=400)
@@ -134,7 +134,7 @@ def api_acs_detalhe(request, acs_id):
             "obs": acs.obs,
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["nome", "cnes_usf", "ine_equipe", "microarea", "municipio_ibge", "ativo", "obs"]
     for c in campos:
         if c in data:
@@ -203,7 +203,7 @@ def api_visitas_lista(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     try:
         acs = AgenteComunidadeSaude.objects.get(id=data["acs_id"], empresa=empresa)
     except AgenteComunidadeSaude.DoesNotExist:
@@ -278,7 +278,7 @@ def api_visita_detalhe(request, visita_id):
             "obs": visita.obs,
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["desfecho", "peso_kg", "pa_sistolica", "pa_diastolica",
               "glicemia", "gestante", "ig_semanas", "obs", "transmitido_esus"]
     for c in campos:
@@ -303,7 +303,7 @@ def api_visitas_transmitir_esus(request):
     if not empresa:
         return JsonResponse({"erro": "Não autenticado"}, status=401)
 
-    body = json.loads(request.body) if request.body else {}
+    body = ler_corpo(request)
     visitas = _visitas_exportaveis(empresa, body.get("data_inicio"))
     if not visitas:
         return JsonResponse({"ok": True, "fichas": 0, "visitas": 0,
@@ -599,7 +599,7 @@ def api_fichas_acompanhamento(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     acs = None
     if data.get("acs_id"):
         try:
@@ -667,7 +667,7 @@ def api_ficha_detalhe(request, ficha_id):
             "obs": ficha.obs,
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["condicao_saude", "em_acompanhamento", "data_fim_acomp", "obs",
               "logradouro", "bairro", "microarea"]
     for c in campos:

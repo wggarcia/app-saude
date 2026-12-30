@@ -109,8 +109,8 @@ class _TelaMeusEpisState extends State<TelaMeusEpis>
     } catch (_) {
       // Se biometria não disponível, prossegue (ex: emulador sem biometria)
     }
-    final picker = ImagePicker();
-    final XFile? foto = await showDialog<XFile?>(
+    if (!mounted) return;
+    final abrirCamera = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: _surface,
@@ -124,21 +124,13 @@ class _TelaMeusEpisState extends State<TelaMeusEpis>
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancelar',
                 style: TextStyle(color: Colors.white38)),
           ),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: _teal),
-            onPressed: () async {
-              Navigator.pop(ctx); // fecha dialog antes de abrir câmera
-              final x = await picker.pickImage(
-                source: ImageSource.camera,
-                imageQuality: 60,
-                maxWidth: 800,
-              );
-              if (ctx.mounted) Navigator.pop(ctx, x);
-            },
+            onPressed: () => Navigator.pop(ctx, true),
             icon: const Icon(Icons.camera_alt_outlined, size: 18),
             label: const Text('Abrir câmera',
                 style: TextStyle(fontWeight: FontWeight.w800)),
@@ -147,6 +139,22 @@ class _TelaMeusEpisState extends State<TelaMeusEpis>
       ),
     );
 
+    if (abrirCamera != true || !mounted) return;
+
+    // A câmera abre depois que o diálogo fechou: a foto não pode ser o resultado dele.
+    final XFile? foto;
+    try {
+      foto = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 60,
+        maxWidth: 800,
+      );
+    } catch (_) {
+      if (mounted) {
+        _mostrarSnack('Não foi possível abrir a câmera. Verifique a permissão do app.', ok: false);
+      }
+      return;
+    }
     if (foto == null || !mounted) return;
 
     // Mostra loading

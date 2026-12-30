@@ -4,7 +4,6 @@ Processo completo de portabilidade de beneficiário entre operadoras:
 prazos ANS, documentação, notificação e protocolo de transferência.
 ANS Resolução Normativa 438/2018
 """
-import json
 import logging
 from datetime import date, timedelta
 
@@ -17,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 
 from .services.auth_session import empresa_autenticada_from_request as get_empresa
 from .utils import validar_cpf_cadastro
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +97,7 @@ def api_portabilidade_lista(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
 
     # Protocolo sequencial
     total = SolicitacaoPortabilidade.objects.filter(empresa=empresa).count() + 1
@@ -177,7 +177,7 @@ def api_portabilidade_detalhe(request, sol_id):
             "obs": sol.obs,
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["status", "motivo_negativa", "data_resposta", "data_efetivacao",
               "carencias_cumpridas", "declaracao_carencia", "obs"]
     for c in campos:
@@ -201,7 +201,7 @@ def api_portabilidade_acao(request, sol_id):
     except SolicitacaoPortabilidade.DoesNotExist:
         return JsonResponse({"erro": "Não encontrada"}, status=404)
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     acao = data.get("acao")
 
     mapa = {

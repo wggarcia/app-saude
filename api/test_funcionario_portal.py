@@ -39,7 +39,7 @@ class FuncionarioPortalCpfTests(TransactionTestCase):
         self.assertEqual(body["funcionario_id"], self.funcionario.id)
         self.assertEqual(body["empresa_nome"], self.empresa.nome)
 
-    def test_login_legado_por_cpf_encontra_funcionario_com_cpf_formatado_no_sst(self):
+    def test_login_so_com_cpf_e_recusado(self):
         response = self.client.post(
             "/api/funcionario/login",
             data=json.dumps({"cpf": "12345678900"}),
@@ -47,10 +47,8 @@ class FuncionarioPortalCpfTests(TransactionTestCase):
             secure=True,
         )
 
-        self.assertEqual(response.status_code, 200)
-        body = response.json()
-        self.assertEqual(body["status"], "ok")
-        self.assertEqual(body["funcionario_id"], self.funcionario.id)
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn("token", response.json())
 
 
 class FuncionarioRegistroSegurancaTests(TransactionTestCase):

@@ -618,6 +618,8 @@ def api_ppp_transmitir_esocial(request, ppp_id):
             "resultados": resultados,
         })
 
+    except PPPFuncionario.DoesNotExist:
+        return JsonResponse({"erro": "PPP não encontrado"}, status=404)
     except Exception:
         logger.exception("Erro ao transmitir PPP %s ao eSocial", ppp_id)
         return JsonResponse({"erro": "Erro ao transmitir o PPP ao eSocial."}, status=500)

@@ -56,6 +56,7 @@ class _TelaPsicossocialState extends State<TelaPsicossocial> {
         Uri.parse('${Config.baseUrl}/api/funcionario/psicossocial/ativa/'),
         headers: headers,
       );
+      if (!mounted) return;
 
       if (r.statusCode == 404) {
         setState(() => _fase = _Fase.semAvaliacao);
@@ -97,6 +98,7 @@ class _TelaPsicossocialState extends State<TelaPsicossocial> {
         _fase = _Fase.respondendo;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _fase = _Fase.erro;
         _erro = e.toString().replaceFirst('Exception: ', '');
@@ -138,6 +140,7 @@ class _TelaPsicossocialState extends State<TelaPsicossocial> {
         _snack(d['erro'] ?? 'Erro ao enviar respostas.', ok: false);
       }
     } catch (e) {
+      if (!mounted) return;
       _snack('Erro de conexão. Tente novamente.', ok: false);
     } finally {
       if (mounted) setState(() => _enviando = false);

@@ -4447,7 +4447,8 @@ class OPMETests(TestCase):
         # tenant de demonstração com o catálogo/procedimentos que o seed espera
         empresa = Empresa.objects.create(
             nome="Hospital Demo Prev", email="demo.hospital-prev@soluscrt.com",
-            senha=make_password("x"), ativo=True, pacote_codigo="hospital_rede")
+            senha=make_password("x"), ativo=True, pacote_codigo="hospital_rede",
+            sessao_ativa_chave="chave-teste")
         for desc, preco in [("Prótese Total de Quadril Não Cimentada — Linha Standard", 8900),
                             ("Sistema de Fixação Pedicular Titânio — 4 parafusos", 15400)]:
             CatalogoOPME.objects.create(empresa=empresa, descricao=desc, tipo="material",

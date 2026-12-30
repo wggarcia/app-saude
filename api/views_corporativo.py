@@ -1,8 +1,11 @@
 import json
+import re
+import uuid
 from datetime import date, timedelta
 
+from django.conf import settings
 from django.db.models import Count
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -51,6 +54,29 @@ def _resolver_empresa_por_codigo(codigo):
     from .services.rls import fixar_tenant
     fixar_tenant(empresa.id)
     return empresa
+
+
+_ALIAS_NAVEGADOR = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _cookie_alias(empresa):
+    return f"colab_alias_{empresa.id}"
+
+
+def alias_do_navegador(request, codigo):
+    """(empresa, alias) do app web do colaborador, a partir do código da empresa no URL
+    e do cookie posto por app_colaborador_corporativo. (None, None) se o código não
+    existe; alias None se o navegador ainda não abriu o app."""
+    try:
+        empresa = _resolver_empresa_por_codigo(codigo)
+    except (Http404, ValueError):
+        return None, None
+    alias_code = request.COOKIES.get(_cookie_alias(empresa), "")
+    if not _ALIAS_NAVEGADOR.match(alias_code):
+        return empresa, None
+    return empresa, ColaboradorAliasCorporativo.objects.get_or_create(
+        empresa=empresa, alias_publico=alias_code,
+    )[0]
 
 
 def _obter_ou_criar_unidade(empresa, nome):
@@ -158,12 +184,21 @@ def app_colaborador_corporativo(request, codigo):
     except ValueError:
         return redirect("/")
 
-    return render(request, "app_colaborador_corporativo.html", {
+    response = render(request, "app_colaborador_corporativo.html", {
         "empresa_nome": empresa.nome,
         "codigo_acesso": codigo,
         "min_group_size": MIN_GROUP_SIZE,
         "mobile_api_base": f"/api/colaborador-mobile/{codigo}",
     })
+    # Identidade anônima do navegador: liga os check-ins e o chat ao mesmo colaborador
+    # sem pedir nome. Um cookie por empresa.
+    nome = _cookie_alias(empresa)
+    if not _ALIAS_NAVEGADOR.match(request.COOKIES.get(nome, "")):
+        response.set_cookie(
+            nome, uuid.uuid4().hex, httponly=True, samesite="Lax",
+            max_age=365 * 24 * 3600, secure=not settings.DEBUG,
+        )
+    return response
 
 
 def api_colaborador_corporativo_config(request, codigo):

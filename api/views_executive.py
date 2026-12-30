@@ -338,6 +338,7 @@ def _alertas_resumo_setor(empresa, hoje, setor):
 
 def executive_dashboard_page(request):
     from django.shortcuts import render, redirect
+    from .services.auth_session import dono_autenticado_from_request
     dono = dono_autenticado_from_request(request)
     if not dono:
         empresa = getattr(request, "empresa", None)

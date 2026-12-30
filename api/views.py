@@ -6,6 +6,7 @@ from django.db.models import Count
 from .utils import probabilidade_doenca
 
 from .models import RegistroSintoma, Empresa, AlertaGovernamental, DispositivoPushPublico, AceiteLegalPublico
+from .services.corpo_json import ler_corpo
 from .push_service import resolver_empresa_governo_por_geo
 from .utils_cidades import buscar_coordenada
 from .utils import obter_localizacao
@@ -2165,7 +2166,7 @@ def registrar_sintoma(request):
         return JsonResponse({"erro": "empresa não encontrada"}, status=404)
 
     try:
-        dados = json.loads(request.body or "{}")
+        dados = ler_corpo(request)
     except:
         return JsonResponse({"erro": "json inválido"}, status=400)
 
@@ -2321,7 +2322,7 @@ def registrar_sintoma_publico(request):
         )
 
     try:
-        dados = json.loads(request.body or "{}")
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "json inválido"}, status=400)
 
@@ -2943,7 +2944,7 @@ def resumo_doencas(request):
 
 def diagnostico_ia(request):
 
-    dados = json.loads(request.body or "{}")
+    dados = ler_corpo(request)
 
     probs = probabilidade_doenca(dados)
 
@@ -2966,7 +2967,7 @@ def diagnostico_ia_avancado(request):
     from api.middleware import _rls_set_empresa as _set_rls
     _set_rls(empresa.id)
 
-    dados = json.loads(request.body or "{}")
+    dados = ler_corpo(request)
 
     registros = RegistroSintoma.objects.filter(empresa=empresa, suspeito=False)
 
@@ -3653,7 +3654,7 @@ def apagar_meus_dados_lgpd(request):
         )
 
     try:
-        dados = json.loads(request.body or "{}")
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "json inválido"}, status=400)
 
@@ -3697,7 +3698,7 @@ def registrar_aceite_legal_publico(request):
         )
 
     try:
-        dados = json.loads(request.body or "{}")
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "json inválido"}, status=400)
 
@@ -3734,7 +3735,7 @@ def registrar_push_publico(request):
         )
 
     try:
-        dados = json.loads(request.body or "{}")
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "json inválido"}, status=400)
 

@@ -20,6 +20,7 @@ from .access_control import (
     get_setor,
     principal_pode_operacao_setorial,
 )
+from .services.rls import fk_do_tenant
 from .models import (
     LeitoHospitalar,
     TriagemManchester,
@@ -203,6 +204,8 @@ def api_hospital_leitos(request):
                 setattr(leito, campo, data[campo])
 
         if "paciente_id" in data:
+            if not fk_do_tenant(LeitoHospitalar, "paciente", data.get("paciente_id"), empresa):
+                return JsonResponse({"erro": "Paciente não encontrado"}, status=400)
             leito.paciente_id = data["paciente_id"] or None
         if "data_internacao" in data:
             leito.data_internacao = data["data_internacao"] or None

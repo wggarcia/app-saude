@@ -1,4 +1,3 @@
-import json
 import logging
 from datetime import date
 
@@ -8,6 +7,7 @@ from django.views.decorators.http import require_http_methods
 
 from .access_control import api_requer_permissao_modulo, get_setor, principal_pode_operacao_setorial, api_requer_feature
 from .services.auth_session import empresa_autenticada_from_request
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +95,7 @@ def api_creas_unidades(request):
         return JsonResponse({"total": qs.count(), "unidades": [_creas_dict(u) for u in qs]})
 
     if request.method == "POST":
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         u = UnidadeCREAS.objects.create(
             empresa=empresa,
             nome=body.get("nome", "").strip(),
@@ -132,7 +132,7 @@ def api_creas_unidade_detalhe(request, creas_id):
         return JsonResponse(_creas_dict(u))
 
     if request.method in ("PUT", "PATCH"):
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         for c in ["nome", "codigo_creas", "cnes", "endereco", "bairro", "municipio",
                   "cep", "telefone", "responsavel_tecnico", "ativo"]:
             if c in body:
@@ -199,7 +199,7 @@ def api_creas_atendimentos(request):
     if request.method == "POST":
         from .utils import validar_cpf_cadastro
         from .models import UnidadeCREAS
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         cpf = body.get("usuario_cpf", "").replace(".", "").replace("-", "").strip()
         ok, erro = validar_cpf_cadastro(cpf, empresa)
         if not ok:
@@ -250,7 +250,7 @@ def api_creas_atendimento_detalhe(request, atendimento_id):
         return JsonResponse(_atendimento_dict(a))
 
     if request.method in ("PUT", "PATCH"):
-        body = json.loads(request.body)
+        body = ler_corpo(request)
         for c in ["tecnico_nome", "tecnico_cargo", "tipo_violacao", "situacao",
                   "descricao", "plano_atendimento", "encaminhamento", "numero_prontuario",
                   "usuario_telefone"]:

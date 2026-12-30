@@ -118,35 +118,22 @@ class FuncionarioSstService {
   static Future<Map<String, dynamic>> minhaBiometria() =>
       _get('/api/funcionario/minha-biometria');
 
-  /// Busca mensagens do chat (colaborador-side) usando alias sst-{id}.
-  static Future<Map<String, dynamic>> chatMensagens(
-    String aliasCodigo, {
-    String? desde,
-  }) async {
-    final path = desde != null
-        ? '/api/corporativo/$aliasCodigo/chat/mensagens/?desde=${Uri.encodeComponent(desde)}'
-        : '/api/corporativo/$aliasCodigo/chat/mensagens/';
-    // chat colaborador não usa JWT — usa apenas o alias code na URL
-    final response = await http.get(
-      Uri.parse('${Config.baseUrl}$path'),
-    );
-    if (response.statusCode != 200) {
-      throw Exception('Erro ao carregar mensagens (${response.statusCode})');
-    }
-    return jsonDecode(response.body) as Map<String, dynamic>;
-  }
+  /// Mensagens do chat do trabalhador com a empresa. O servidor identifica a
+  /// conversa pelo token de login.
+  static Future<Map<String, dynamic>> chatMensagens({String? desde}) => _get(
+        desde != null
+            ? '/api/funcionario/chat?desde=${Uri.encodeQueryComponent(desde)}'
+            : '/api/funcionario/chat',
+      );
 
-  /// Envia mensagem no chat (colaborador-side).
-  static Future<Map<String, dynamic>> chatEnviar(
-    String aliasCodigo,
-    String texto,
-  ) async {
+  /// Envia mensagem no chat do trabalhador.
+  static Future<Map<String, dynamic>> chatEnviar(String texto) async {
     final response = await http.post(
-      Uri.parse('${Config.baseUrl}/api/corporativo/$aliasCodigo/chat/enviar/'),
-      headers: {'Content-Type': 'application/json'},
+      Uri.parse('${Config.baseUrl}/api/funcionario/chat'),
+      headers: await _headers(),
       body: jsonEncode({'texto': texto}),
     );
-    if (response.statusCode != 200 && response.statusCode != 201) {
+    if (response.statusCode != 200) {
       throw Exception('Erro ao enviar mensagem (${response.statusCode})');
     }
     return jsonDecode(response.body) as Map<String, dynamic>;

@@ -1,4 +1,3 @@
-import json
 import logging
 from datetime import date
 
@@ -9,6 +8,7 @@ from django.views.decorators.http import require_http_methods
 
 from .access_control import api_requer_permissao_modulo, get_setor, principal_pode_operacao_setorial
 from .services.auth_session import empresa_autenticada_from_request
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +84,7 @@ def api_ass_creas_unidades(request):
             qs = qs.filter(ativo=(ativo.lower() == "true"))
         return JsonResponse({"unidades": [_creas_dict(u) for u in qs]})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     u = UnidadeCREAS.objects.create(
         empresa=empresa,
         nome=data["nome"],
@@ -124,7 +124,7 @@ def api_ass_creas_unidade_detalhe(request, creas_id):
         u.save(update_fields=["ativo"])
         return JsonResponse({"ok": True})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["nome", "codigo_creas", "cnes", "endereco", "bairro", "municipio", "uf", "cep", "telefone", "responsavel_tecnico", "ativo"]
     for campo in campos:
         if campo in data:
@@ -172,7 +172,7 @@ def api_ass_creas_atendimentos(request):
             )
         return JsonResponse({"atendimentos": [_atendimento_creas_dict(a) for a in qs[:300]]})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     unidade_creas = None
     if data.get("unidade_creas_id"):
         try:
@@ -232,7 +232,7 @@ def api_ass_creas_atendimento_detalhe(request, atendimento_id):
         a.save(update_fields=["situacao"])
         return JsonResponse({"ok": True})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     for campo in ["usuario_nome", "usuario_cpf", "usuario_cns", "usuario_data_nascimento", "usuario_telefone",
                   "tecnico_nome", "tecnico_cargo", "data_atendimento", "tipo_violacao", "descricao",
                   "plano_atendimento", "encaminhamento", "numero_prontuario", "situacao"]:

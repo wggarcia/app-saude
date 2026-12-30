@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -147,26 +148,39 @@ def _parse_periodo(periodo: str):
 
 
 def _coletar_series(fonte_id: str, indicador: str):
-    cache_key = (fonte_id, indicador)
-    if cache_key in _SERIES_CACHE:
-        return _SERIES_CACHE[cache_key]
-    qs = (
-        FonteOficialAgregado.objects.filter(fonte_id=fonte_id, indicador=indicador)
-        .exclude(estado__isnull=True)
-        .exclude(estado="")
-        .values("estado", "periodo")
-        .annotate(total=Sum("valor"))
-    )
-    por_estado = {}
-    for row in qs:
-        ano, semana = _parse_periodo(row["periodo"])
-        if ano is None:
-            continue
-        por_estado.setdefault(row["estado"], []).append((ano, semana, float(row["total"] or 0)))
-    for estado in por_estado:
-        por_estado[estado].sort(key=lambda t: (t[0], t[1]))
-    _SERIES_CACHE[cache_key] = por_estado
-    return por_estado
+    return _coletar_series_lote([(fonte_id, indicador)])[(fonte_id, indicador)]
+
+
+def _coletar_series_lote(chaves):
+    """{(fonte_id, indicador): {estado: [(ano, semana, total)]}} numa única
+    consulta, com cache por processo de _SERIES_CACHE_TTL segundos."""
+    agora = time.monotonic()
+    faltam = [
+        c for c in chaves
+        if c not in _SERIES_CACHE or agora - _SERIES_CACHE[c][0] >= _SERIES_CACHE_TTL
+    ]
+    if faltam:
+        series = {c: {} for c in faltam}
+        qs = (
+            FonteOficialAgregado.objects
+            .filter(fonte_id__in={f for f, _ in faltam}, indicador__in={i for _, i in faltam})
+            .exclude(estado__isnull=True)
+            .exclude(estado="")
+            .values("fonte_id", "indicador", "estado", "periodo")
+            .annotate(total=Sum("valor"))
+            .order_by()
+        )
+        for row in qs:
+            por_estado = series.get((row["fonte_id"], row["indicador"]))
+            ano, semana = _parse_periodo(row["periodo"])
+            if por_estado is None or ano is None:
+                continue
+            por_estado.setdefault(row["estado"], []).append((ano, semana, float(row["total"] or 0)))
+        for chave, por_estado in series.items():
+            for serie in por_estado.values():
+                serie.sort(key=lambda t: (t[0], t[1]))
+            _SERIES_CACHE[chave] = (agora, por_estado)
+    return {c: _SERIES_CACHE[c][1] for c in chaves}
 
 
 def _janela_stats(valores, fim_idx):
@@ -344,7 +358,7 @@ def mapa_risco_oficial_por_estado(fonte_id="sinan_agravos", indicador="dengue_no
     por_estado = _coletar_series(fonte_id, indicador)
     model = bundle["model"]
     estados_treino = bundle["estados"]
-    resultado = {}
+    estados, linhas = [], []
 
     for estado, serie in por_estado.items():
         if estado not in estados_treino or len(serie) <= JANELA_MEDIA_MOVEL:
@@ -353,16 +367,21 @@ def mapa_risco_oficial_por_estado(fonte_id="sinan_agravos", indicador="dengue_no
         ano, semana, valor_atual = serie[-1]
         media, desvio = _janela_stats(valores, len(serie) - 1)
         razao = valor_atual / media if media else 1.0
-        estado_idx = estados_treino.index(estado)
-        X = np.array([[valor_atual, media, desvio, razao, semana, estado_idx]], dtype=float)
-        try:
-            proba = model.predict_proba(X)[0]
-            classes = list(model.classes_)
-            resultado[estado] = float(proba[classes.index(1)]) if 1 in classes else 0.0
-        except Exception:
-            continue
+        estados.append(estado)
+        linhas.append([valor_atual, media, desvio, razao, semana, estados_treino.index(estado)])
 
-    return resultado
+    if not linhas:
+        return {}
+    # Uma previsão para todos os estados: chamar o modelo estado a estado, em cada
+    # uma das doenças, somava centenas de chamadas e dezenas de segundos.
+    try:
+        proba = model.predict_proba(np.array(linhas, dtype=float))
+    except Exception:
+        return {}
+    classes = list(model.classes_)
+    if 1 not in classes:
+        return dict.fromkeys(estados, 0.0)
+    return {uf: float(p) for uf, p in zip(estados, proba[:, classes.index(1)])}
 
 
 def mapa_risco_oficial_por_doenca():
@@ -381,6 +400,7 @@ def mapa_risco_oficial_por_doenca():
         pass
 
     resultado = {}
+    _coletar_series_lote([(f, i) for f, i, _ in DOENCAS_REGISTRADAS])
     for fonte_id, indicador, nome_doenca in DOENCAS_REGISTRADAS:
         mapa = mapa_risco_oficial_por_estado(fonte_id=fonte_id, indicador=indicador)
         if mapa:

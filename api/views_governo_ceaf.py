@@ -29,6 +29,7 @@ from .utils import validar_cpf_cadastro
 from .services.auth_session import empresa_autenticada_from_request as get_empresa
 from .services.rnds_fhir import transmitir_bundle, get_cred as _rnds_cred
 from .views_dashboard import contexto_navegacao_setorial
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -184,7 +185,7 @@ def api_ceaf_solicitacoes(request):
         })
 
     try:
-        data = json.loads(request.body)
+        data = ler_corpo(request)
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({"erro": "JSON inválido"}, status=400)
     try:
@@ -278,7 +279,7 @@ def api_ceaf_solicitacao_detalhe(request, sol_id):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["status", "obs_farmaceutico", "data_validade"]
     for c in campos:
         if c in data:
@@ -310,7 +311,7 @@ def api_ceaf_dispensar(request, sol_id):
     if sol.data_validade and sol.data_validade < date.today():
         return JsonResponse({"erro": "Autorização vencida — renove a LME"}, status=400)
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     with transaction.atomic():
         disp = DispensacaoCEAF.objects.create(
             empresa=empresa,
