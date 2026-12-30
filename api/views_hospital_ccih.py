@@ -3,7 +3,6 @@ CCIH — Comissão de Controle de Infecção Hospitalar
 Vigilância epidemiológica intra-hospitalar, IRAS, protocolos de isolamento e
 indicadores ANS/ANVISA (RDC 36/2008 — ANVISA).
 """
-import json
 import logging
 from datetime import date, timedelta
 from collections import defaultdict
@@ -16,6 +15,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
+from .services.rls import fk_do_tenant
 from .services.auth_session import empresa_autenticada_from_request as get_empresa
 from .services.identidade_paciente import resolver_identidade
 from .utils import validar_cpf_cadastro
@@ -24,6 +24,7 @@ from .access_control import (
     api_requer_feature, get_setor, requer_setor, requer_feature_pacote,
     requer_operacao_page, requer_permissao_modulo, principal_pode_operacao_setorial,
 )
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -114,9 +115,11 @@ def api_ccih_infeccoes(request):
     if not principal_pode_operacao_setorial(request):
         return JsonResponse({"erro": "Sem permissão para registrar infecção (CCIH)"}, status=403)
     try:
-        data = json.loads(request.body)
+        data = ler_corpo(request)
     except (ValueError, TypeError):
         return JsonResponse({"erro": "JSON inválido"}, status=400)
+    if not fk_do_tenant(InfeccaoHospitalar, "internacao", data.get("internacao_id"), empresa):
+        return JsonResponse({"erro": "Internação não encontrada"}, status=400)
     with transaction.atomic():
         ok_cpf, erro_cpf = validar_cpf_cadastro(data.get("cpf_paciente", ""), empresa)
         if not ok_cpf:
@@ -183,7 +186,7 @@ def api_ccih_infeccao_detalhe(request, ih_id):
         })
 
     try:
-        data = json.loads(request.body)
+        data = ler_corpo(request)
     except (ValueError, TypeError):
         return JsonResponse({"erro": "JSON inválido"}, status=400)
     campos_normais = ["status", "agente", "agente_descricao", "perfil_resistencia",
@@ -247,11 +250,13 @@ def api_ccih_isolamentos(request):
     if not principal_pode_operacao_setorial(request):
         return JsonResponse({"erro": "Sem permissão para criar protocolo de isolamento (CCIH)"}, status=403)
     try:
-        data = json.loads(request.body)
+        data = ler_corpo(request)
     except (ValueError, TypeError):
         return JsonResponse({"erro": "JSON inválido"}, status=400)
     # ProtocoloIsolamento não guarda CPF próprio — herda a identidade da
     # infecção referenciada quando houver o vínculo; senão resolve só por nome.
+    if not fk_do_tenant(ProtocoloIsolamento, "infeccao", data.get("infeccao_id"), empresa):
+        return JsonResponse({"erro": "Infecção não encontrada"}, status=400)
     infeccao_id = data.get("infeccao_id")
     identidade = None
     if infeccao_id:
@@ -292,7 +297,7 @@ def api_ccih_isolamento_encerrar(request, iso_id):
     except ProtocoloIsolamento.DoesNotExist:
         return JsonResponse({"erro": "Não encontrado"}, status=404)
 
-    data = json.loads(request.body) if request.body else {}
+    data = ler_corpo(request)
     iso.ativo = False
     iso.encerrado_em = timezone.now()
     iso.encerrado_por = data.get("encerrado_por", "")
@@ -335,7 +340,7 @@ def api_ccih_indicadores(request):
     if not principal_pode_operacao_setorial(request):
         return JsonResponse({"erro": "Sem permissão para registrar indicadores (CCIH)"}, status=403)
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     competencia = data.get("competencia", date.today().strftime("%Y%m"))
 
     # Calcula automaticamente a partir das IRAS registradas

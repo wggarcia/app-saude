@@ -4,7 +4,6 @@ Partograma OMS (1994), Registro de Parto, APGAR, Capurro,
 Declaração de Nascido Vivo (DNV) eletrônica e KPIs perinatais.
 MS/DATASUS — SINASC | CFM Resolução 2.294/2021
 """
-import json
 import logging
 from datetime import date, timedelta
 from collections import defaultdict
@@ -17,6 +16,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
+from .services.rls import fk_do_tenant
 from .services.auth_session import empresa_autenticada_from_request as get_empresa
 from .utils import validar_cpf_cadastro
 from .access_control import (
@@ -24,6 +24,7 @@ from .access_control import (
     api_requer_feature, get_setor, requer_setor, requer_feature_pacote,
     requer_operacao_page, requer_permissao_modulo,
 )
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -93,11 +94,13 @@ def api_obstetrico_partogramas(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     with transaction.atomic():
         ok_cpf, erro_cpf = validar_cpf_cadastro(data.get("cpf_paciente", ""), empresa)
         if not ok_cpf:
             return JsonResponse({"erro": erro_cpf}, status=400)
+        if not fk_do_tenant(Partograma, "internacao", data.get("internacao_id"), empresa):
+            return JsonResponse({"erro": "Internação não encontrada"}, status=400)
         pt = Partograma.objects.create(
             empresa=empresa,
             paciente_nome=data["paciente_nome"],
@@ -160,7 +163,7 @@ def api_obstetrico_partograma_detalhe(request, pt_id):
         })
 
     # POST — registra ponto horário na curva do partograma
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     if pt.status != "ativo":
         return JsonResponse({"erro": f"Partograma já encerrado ({pt.status})"}, status=400)
 
@@ -256,7 +259,7 @@ def api_obstetrico_partos(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
 
     # Validações clínicas básicas
     apgar_1 = data.get("apgar_1min")
@@ -273,6 +276,8 @@ def api_obstetrico_partos(request):
         ok_cpf, erro_cpf = validar_cpf_cadastro(data.get("cpf_mae", ""), empresa)
         if not ok_cpf:
             return JsonResponse({"erro": erro_cpf}, status=400)
+        if not fk_do_tenant(RegistroParto, "partograma", data.get("partograma_id"), empresa):
+            return JsonResponse({"erro": "Partograma não encontrado"}, status=400)
         parto = RegistroParto.objects.create(
             empresa=empresa,
             partograma_id=data.get("partograma_id"),
@@ -349,7 +354,7 @@ def api_obstetrico_parto_detalhe(request, parto_id):
             "obs": parto.obs,
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["dnv_numero", "dnv_emitida", "obs", "rn_nome", "apgar_10min"]
     for c in campos:
         if c in data:

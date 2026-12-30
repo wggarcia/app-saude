@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 from django.db.models import Sum, Count, Avg, Q
+from .services.rls import fk_do_tenant
 from .services.auth_session import empresa_autenticada_from_request as get_empresa
 from .access_control import get_setor, requer_setor, requer_feature_pacote, requer_operacao_page, requer_permissao_modulo, api_requer_feature, api_requer_permissao_modulo
 from .views_dashboard import contexto_navegacao_setorial
@@ -134,6 +135,8 @@ def api_custos_lancamentos(request):
         return JsonResponse({"lancamentos": data, "total": len(data)})
 
     body = json.loads(request.body or "{}")
+    if not fk_do_tenant(CustoAssistencial, "centro", body.get("centro_id"), emp):
+        return JsonResponse({"erro": "Centro de custo não encontrado"}, status=400)
     custo = CustoAssistencial.objects.create(
         empresa=emp,
         competencia=body.get("competencia", timezone.now().strftime("%Y-%m")),
@@ -222,6 +225,8 @@ def api_custos_drg(request):
         return JsonResponse({"classificacoes": data, "total": len(data)})
 
     body = json.loads(request.body or "{}")
+    if not fk_do_tenant(ClassificacaoDRG, "paciente_internado", body.get("paciente_internado_id"), emp):
+        return JsonResponse({"erro": "Paciente não encontrado"}, status=400)
     drg = ClassificacaoDRG.objects.create(
         empresa=emp,
         paciente_internado_id=body.get("paciente_internado_id"),

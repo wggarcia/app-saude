@@ -1,4 +1,3 @@
-import json
 import logging
 from datetime import date
 
@@ -13,6 +12,7 @@ from .access_control import (
     requer_operacao_page, requer_permissao_modulo,
 )
 from .services.auth_session import empresa_autenticada_from_request
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +105,7 @@ def api_ass_cras_unidades(request):
             qs = qs.filter(ativo=(ativo.lower() == "true"))
         return JsonResponse({"unidades": [_cras_dict(u) for u in qs]})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     u = UnidadeCRAS.objects.create(
         empresa=empresa,
         nome=data["nome"],
@@ -146,7 +146,7 @@ def api_ass_cras_unidade_detalhe(request, cras_id):
         u.save(update_fields=["ativo"])
         return JsonResponse({"ok": True})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["nome", "codigo_cras", "cnes", "endereco", "bairro", "municipio", "uf", "cep", "telefone", "email", "responsavel_tecnico", "ativo"]
     for campo in campos:
         if campo in data:
@@ -185,7 +185,7 @@ def api_ass_cras_familias(request):
             )
         return JsonResponse({"familias": [_familia_dict(f) for f in qs[:200]]})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     unidade_cras = None
     if data.get("unidade_cras_id"):
         try:
@@ -263,7 +263,7 @@ def api_ass_cras_familia_reativar(request, familia_id):
     if f.situacao != "suspensa":
         return JsonResponse({"erro": "Este cadastro não está suspenso"}, status=400)
 
-    body = json.loads(request.body or "{}")
+    body = ler_corpo(request)
     from .services.antifraude_residencia import contestar_suspensao
     contestar_suspensao(familia=f, revisado_por=body.get("revisado_por", ""))
     return JsonResponse({"familia": _familia_dict(f)})
@@ -317,7 +317,7 @@ def api_ass_cras_familia_detalhe(request, familia_id):
         f.save(update_fields=["situacao"])
         return JsonResponse({"ok": True})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = [
         "responsavel_nome", "responsavel_cpf", "responsavel_nis", "responsavel_cns",
         "responsavel_data_nascimento", "responsavel_telefone", "num_integrantes",
@@ -365,7 +365,7 @@ def api_ass_cras_atendimentos(request):
             qs = qs.filter(data_atendimento__lte=data_fim)
         return JsonResponse({"atendimentos": [_atendimento_dict(a) for a in qs[:300]]})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     try:
         familia = FamiliaCRAS.objects.get(id=data["familia_id"], empresa=empresa)
     except FamiliaCRAS.DoesNotExist:
@@ -415,7 +415,7 @@ def api_ass_cras_atendimento_detalhe(request, atendimento_id):
         a.delete()
         return JsonResponse({"ok": True})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     for campo in ["tecnico_nome", "tecnico_cargo", "data_atendimento", "tipo", "objetivo", "descricao", "encaminhamento"]:
         if campo in data:
             setattr(a, campo, data[campo])
@@ -451,7 +451,7 @@ def api_ass_cras_visitas(request):
             qs = qs.filter(vulnerabilidade_identificada=(vulneravel.lower() == "true"))
         return JsonResponse({"visitas": [_visita_dict(v) for v in qs[:300]]})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     try:
         familia = FamiliaCRAS.objects.get(id=data["familia_id"], empresa=empresa)
     except FamiliaCRAS.DoesNotExist:
@@ -493,7 +493,7 @@ def api_ass_cras_visita_detalhe(request, visita_id):
         v.delete()
         return JsonResponse({"ok": True})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     for campo in ["tecnico_nome", "data_visita", "objetivo", "relato", "resultado"]:
         if campo in data:
             setattr(v, campo, data[campo])
@@ -525,7 +525,7 @@ def api_ass_prontuarios_paif(request):
             qs = qs.filter(ativo=(ativo.lower() == "true"))
         return JsonResponse({"prontuarios": [_prontuario_paif_dict(p) for p in qs[:200]]})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     try:
         familia = FamiliaCRAS.objects.get(id=data["familia_id"], empresa=empresa)
     except FamiliaCRAS.DoesNotExist:
@@ -573,7 +573,7 @@ def api_ass_prontuario_paif_detalhe(request, prontuario_id):
     if request.method == "GET":
         return JsonResponse({"prontuario": _prontuario_paif_dict(p)})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     for campo in ["tecnico_responsavel", "data_abertura", "data_encerramento", "modalidade",
                   "situacoes_vulnerabilidade", "objetivos", "evolucao", "encaminhamentos",
                   "plano_acao_familiar", "ativo"]:

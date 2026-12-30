@@ -21,6 +21,7 @@ from django.views.decorators.http import require_http_methods
 
 from .access_control import api_requer_permissao_modulo, get_setor, principal_pode_operacao_setorial
 from .services.auth_session import empresa_autenticada_from_request
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -175,7 +176,7 @@ def api_ass_cadunico_importar_lote(request):
     from .models import CadUnicoFamilia
 
     try:
-        payload = json.loads(request.body)
+        payload = ler_corpo(request)
     except json.JSONDecodeError:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -258,7 +259,7 @@ def api_ass_bpc_beneficiarios(request):
         }
         return JsonResponse({"beneficiarios": [_bpc_dict(b) for b in qs[:300]], "resumo": resumo})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     b = BeneficiarioBPC.objects.create(
         empresa=empresa,
         beneficiario_nome=data["beneficiario_nome"],
@@ -297,7 +298,7 @@ def api_ass_bpc_beneficiario_detalhe(request, bpc_id):
         b.save(update_fields=["ativo"])
         return JsonResponse({"ok": True})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     for campo in ["beneficiario_nome", "beneficiario_cpf", "beneficiario_nis", "tipo_bpc",
                   "data_inicio", "data_fim", "valor_beneficio", "ativo", "observacoes"]:
         if campo in data:
@@ -342,7 +343,7 @@ def api_ass_sicon_condicionalidades(request):
         )
         return JsonResponse({"condicionalidades": [_sicon_dict(s) for s in qs[:300]], "resumo": resumo})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     s = CondicionalidadeSICON.objects.create(
         empresa=empresa,
         titular_nome=data["titular_nome"],
@@ -380,7 +381,7 @@ def api_ass_sicon_detalhe(request, sicon_id):
         s.delete()
         return JsonResponse({"ok": True})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     for campo in ["titular_nome", "titular_cpf", "titular_nis", "area",
                   "periodo_referencia", "status", "motivo_descumprimento",
                   "acompanhamento_tecnico"]:
@@ -432,7 +433,7 @@ def api_ass_beneficios_eventuais(request):
             "por_tipo": por_tipo,
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     unidade_cras = None
     if data.get("unidade_cras_id"):
         try:
@@ -479,7 +480,7 @@ def api_ass_beneficio_eventual_detalhe(request, beneficio_id):
         b.delete()
         return JsonResponse({"ok": True})
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     for campo in ["beneficiario_nome", "beneficiario_cpf", "beneficiario_nis", "tipo",
                   "descricao", "quantidade", "valor", "data_concessao",
                   "tecnico_responsavel", "observacoes"]:

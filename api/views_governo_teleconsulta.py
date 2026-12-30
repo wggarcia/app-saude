@@ -3,7 +3,6 @@ views_governo_teleconsulta.py
 Teleconsulta governo — agendamento, sala médico (JaaS), sala paciente (TCLE + vídeo).
 """
 import base64
-import json
 import logging
 import time
 import uuid
@@ -29,6 +28,7 @@ from .views_dashboard import (
     _empresa_autenticada as _empresa_autenticada_base,
     contexto_navegacao_setorial,
 )
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -191,7 +191,9 @@ def api_teleconsulta_agendar(request):
     e = _e(request)
     if not e:
         return JsonResponse({"erro": "Não autenticado"}, status=401)
-    data = json.loads(request.body or "{}")
+    data = ler_corpo(request)
+    if not data.get("data_hora"):
+        return JsonResponse({"erro": "Informe a data e a hora da teleconsulta"}, status=400)
     sala_jitsi = uuid.uuid4().hex
     token_paciente = uuid.uuid4().hex[:32]
     tc = TeleconsultaGoverno.objects.create(
@@ -223,7 +225,7 @@ def api_teleconsulta_atualizar(request, tc_id):
         tc = TeleconsultaGoverno.objects.get(pk=tc_id, empresa=e)
     except TeleconsultaGoverno.DoesNotExist:
         return JsonResponse({"erro": "Não encontrado"}, status=404)
-    data = json.loads(request.body or "{}")
+    data = ler_corpo(request)
     if "status" in data:
         tc.status = data["status"]
     if "resumo" in data:
@@ -310,7 +312,7 @@ def api_teleconsulta_encerrar(request, tc_id):
     if not e:
         return JsonResponse({"erro": "Não autenticado"}, status=401)
     tc = get_object_or_404(TeleconsultaGoverno, pk=tc_id, empresa=e)
-    data = json.loads(request.body or "{}")
+    data = ler_corpo(request)
     tc.status = "concluida"
     tc.encerrado_em = timezone.now()
     if data.get("cid10"):

@@ -4,7 +4,6 @@ Gestão de atendimentos, produção mensal e faturamento SIASUS/BPA odontológic
 Ministerio da Saúde — Portaria GM/MS 599/2006
 """
 import base64
-import json
 import logging
 from datetime import date, timedelta
 from collections import defaultdict
@@ -19,6 +18,7 @@ from django.views.decorators.http import require_http_methods
 from .access_control import get_setor, principal_pode_operacao_setorial, api_requer_permissao_modulo
 from .utils import validar_cpf_cadastro
 from .services.auth_session import empresa_autenticada_from_request as get_empresa
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +121,7 @@ def api_ceo_atendimentos(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     with transaction.atomic():
         ok_cpf, erro_cpf = validar_cpf_cadastro(data.get("cpf_paciente", ""), empresa)
         if not ok_cpf:
@@ -185,7 +185,7 @@ def api_ceo_atendimento_detalhe(request, atend_id):
             "unidade_origem": atend.unidade_origem,
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     campos = ["status", "cid10", "codigo_sigtap", "descricao_procedimento",
               "dente", "face", "observacoes"]
     for c in campos:
@@ -228,7 +228,7 @@ def api_ceo_producao(request):
             ],
         })
 
-    data = json.loads(request.body)
+    data = ler_corpo(request)
     competencia = data.get("competencia", date.today().strftime("%Y%m"))
     cnes = data.get("cnes", "")
 
