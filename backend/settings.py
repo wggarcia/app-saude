@@ -53,6 +53,9 @@ SECRET_KEY = os.environ.get(
 )
 JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", SECRET_KEY)
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+# Token da rota de simulação de estande (api/epidemiologia/simulacao/<token>/).
+# Vazio = rota desligada (404). Nunca escrever o valor no código.
+SIMULACAO_ACCESS_TOKEN = os.environ.get("SOLUSCRT_SIMULACAO_TOKEN", "").strip()
 
 # ── Cérebro LLM da anamnese (Fase 1) — INTERRUPTOR ───────────────────────────
 # DESLIGADO por padrão de propósito: com ele ligado, CADA envio de sintoma do

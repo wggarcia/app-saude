@@ -318,7 +318,7 @@ class PublicIntegrityTests(_OwnerSharesDefaultMixin, TestCase):
         demo = Empresa.objects.create(
             nome="Demo Legacy",
             email="demo.sst@solocrt.com",
-            senha=make_password("Demo@SST2026"),
+            senha=make_password("senha-de-teste"),
             tipo_conta=Empresa.TIPO_EMPRESA,
             ativo=True,
             pacote_codigo="empresa_starter_5",

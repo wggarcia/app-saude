@@ -28,6 +28,7 @@ from api.services.public_integrity import (
 from django.db.models import Count, Avg, Q
 from django.db.models.functions import TruncDate
 from django.contrib.auth.hashers import check_password, make_password
+from api.services.credenciais import hash_senha_inutilizavel
 from collections import defaultdict
 from copy import deepcopy
 from datetime import datetime, timedelta
@@ -2000,7 +2001,7 @@ def _empresa_app_publico():
         email="populacao@solocrt.com",
         defaults={
             "nome": "SoloCRT Populacao",
-            "senha": make_password("publico_app"),
+            "senha": hash_senha_inutilizavel(),
             "ativo": True,
             "plano": "publico",
             "pacote_codigo": "governo_estado",

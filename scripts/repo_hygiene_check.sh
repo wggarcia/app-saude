@@ -45,6 +45,15 @@ else
   printf '  - %s\n' "${forbidden[@]}"
 fi
 
+# Senha literal em codigo: use api/services/credenciais.py. Testes ficam de fora.
+literais="$(git grep -nE "make_password\([[:space:]]*[\"']" -- '*.py' ':!api/test*' | cut -d: -f1,2 || true)"
+if [ -z "$literais" ]; then
+  pass "Nenhuma senha literal em make_password()"
+else
+  fail "Senha literal em make_password():"
+  printf '%s\n' "$literais" | sed 's/^/  - /'
+fi
+
 generated_matches="$(git ls-files | grep -E '(^|/)(staticfiles/|build/|__pycache__/)|\.pyc$' || true)"
 if [ -z "$generated_matches" ]; then
   pass "Nenhum artefato gerado foi versionado"

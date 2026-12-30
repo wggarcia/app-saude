@@ -80,7 +80,7 @@ class CommandAITests(_OwnerSharesDefaultMixin, TestCase):
         self.empresa_publica = Empresa.objects.create(
             nome="SoloCRT Populacao",
             email="populacao@solocrt.com",
-            senha=make_password("publico_app"),
+            senha=make_password("senha-de-teste"),
             ativo=True,
             plano="publico",
             pacote_codigo="governo_estado",

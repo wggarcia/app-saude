@@ -33,6 +33,17 @@ Configure na plataforma de hospedagem, nunca no Git:
 
 Depois de mover os secrets, rotacione chaves que ja ficaram em arquivos locais ou historico Git.
 
+Contas criadas pelo proprio sistema nao tem senha no codigo:
+
+- `SOLUSCRT_DEMO_SENHA`: contas web de demonstracao. Vazia, contas novas ficam sem login.
+- `SOLUSCRT_DEMO_APP_SENHA`: trabalhadores de demonstracao do app ocupacional.
+- `SOLUSCRT_SIMULACAO_TOKEN`: rota de simulacao de estande. Vazia, a rota responde 404.
+- `SOLUSCRT_BOOTSTRAP_OWNER_EMAIL` e `SOLUSCRT_BOOTSTRAP_OWNER_PASSWORD`: acesso do dono, criado por `bootstrap_acessos`.
+
+Mudar a variavel nao troca a senha de conta que ja existe. Para isso, rode no servidor
+`python manage.py trocar_senha` com `dono`, `app-publico`, `demo` ou `demo-app`.
+As senhas de demonstracao precisam ser as mesmas informadas a Apple e ao Google.
+
 ## 2. Infraestrutura minima
 
 - Usar Postgres gerenciado em producao.

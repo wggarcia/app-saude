@@ -175,7 +175,7 @@ class PlanosSaasTests(TestCase):
         empresa = Empresa.objects.create(
             nome="Demo SST",
             email="demo.sst@solocrt.com",
-            senha=make_password("Demo@SST2026"),
+            senha=make_password("senha-de-teste"),
             ativo=True,
             tipo_conta=Empresa.TIPO_EMPRESA,
             pacote_codigo="sst_enterprise_10",
@@ -3276,7 +3276,7 @@ class TemporalDecayTests(_OwnerSharesDefaultMixin, TestCase):
         empresa_publica = Empresa.objects.create(
             nome="SoloCRT Populacao",
             email="populacao@solocrt.com",
-            senha=make_password("publico_app"),
+            senha=make_password("senha-de-teste"),
             ativo=True,
             plano="publico",
             pacote_codigo="governo_estado",

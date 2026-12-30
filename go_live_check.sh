@@ -60,8 +60,8 @@ run_check "Testes automatizados" "$PYTHON_BIN" manage.py test
 run_check "Check deploy (config de produção)" env \
   DJANGO_ENV=production \
   DJANGO_DEBUG=false \
-  DJANGO_SECRET_KEY='S0lusCRT_Prod_Secret_Key_2026_Change_Me_At_Deploy_!@#12345' \
-  JWT_SECRET_KEY='JWT_S0lusCRT_Prod_Secret_Key_2026_Change_Me_At_Deploy_!@#67890' \
+  DJANGO_SECRET_KEY="$("$PYTHON_BIN" -c 'import secrets; print(secrets.token_urlsafe(64))')" \
+  JWT_SECRET_KEY="$("$PYTHON_BIN" -c 'import secrets; print(secrets.token_urlsafe(64))')" \
   JWT_EXP_HOURS=12 \
   CORS_ALLOW_ALL_ORIGINS=false \
   DJANGO_ALLOWED_HOSTS='app-saude-p9n8.onrender.com' \

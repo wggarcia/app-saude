@@ -5,6 +5,12 @@ import '../../servicos/funcionario_auth_service.dart';
 import 'navegador_funcionario.dart';
 import 'tela_registro_funcionario.dart';
 
+// Atalho de login só em debug: flutter run
+//   --dart-define=DEMO_APP_EMAIL=... --dart-define=DEMO_APP_SENHA=...
+const _debugEmail =
+    String.fromEnvironment('DEMO_APP_EMAIL', defaultValue: 'luiz@app.local');
+const _debugSenha = String.fromEnvironment('DEMO_APP_SENHA');
+
 class TelaLoginFuncionario extends StatefulWidget {
   const TelaLoginFuncionario({super.key});
 
@@ -179,7 +185,7 @@ class _TelaLoginFuncionarioState extends State<TelaLoginFuncionario> {
                   ),
                 ),
                 // ── Debug quick-login (apenas em debug mode) ────────────────
-                if (kDebugMode) ...[
+                if (kDebugMode && _debugSenha.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   const Divider(color: Colors.white12),
                   const SizedBox(height: 8),
@@ -188,7 +194,7 @@ class _TelaLoginFuncionarioState extends State<TelaLoginFuncionario> {
                       setState(() { _loading = true; _erro = null; });
                       try {
                         final payload = await FuncionarioAuthService.login(
-                          'luiz@app.local', 'Luiz@2026');
+                          _debugEmail, _debugSenha);
                         if (!mounted) return;
                         _irParaDashboard(
                           payload['nome']?.toString() ?? 'Luiz Oliveira',
