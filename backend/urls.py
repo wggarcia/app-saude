@@ -525,7 +525,7 @@ from api.views_comunicacao import (
     api_marcar_lida, api_criar_video, api_encerrar_video,
     api_colaboradores_comunicacao,
     colaborador_chat, colaborador_video,
-    api_colab_mensagens, api_colab_enviar, api_colab_video_ativa,
+    api_colab_mensagens, api_colab_enviar, api_colab_video_ativa, funcionario_chat,
     painel_grupos, api_criar_grupo, api_listar_salas_por_tipo, api_membros_grupo, api_editar_grupo,
 )
 from api.views_reuniao_sst import (
@@ -538,7 +538,7 @@ from api.views_saude_ocupacional import (
     api_conteudos_listar, api_conteudos_criar, api_conteudos_remover,
     api_conflitos_listar, api_conflito_atualizar, api_conflito_registrar,
     api_colab_conteudos, api_colab_conflito_registrar,
-    api_colab_checkin_diario, api_colab_checkin_semanal,
+    api_colab_checkin_diario, api_colab_checkin_semanal, api_colab_apoio,
 )
 from api.views_farmacia import api_farmacia_painel
 from api.views_farmacia_gestao import (
@@ -1821,6 +1821,7 @@ urlpatterns = [
     path('api/sst/conflitos/<int:conflito_id>/atualizar/', api_conflito_atualizar),
     path('api/colab/<str:codigo>/conteudos/', api_colab_conteudos),
     path('api/colab/<str:codigo>/conflito/', api_colab_conflito_registrar),
+    path('api/colab/<str:codigo>/apoio/', api_colab_apoio),
     path('api/colab/<str:codigo>/checkin-diario/', api_colab_checkin_diario),
     path('api/colab/<str:codigo>/checkin-semanal/', api_colab_checkin_semanal),
     path('sst/comunicacao/', sst_comunicacao_page),
@@ -3034,6 +3035,7 @@ urlpatterns = [
     path('api/funcionario/notificacoes/limpar-lidas', funcionario_notificacoes_limpar_lidas),
     path('api/funcionario/notificacoes/<int:notificacao_id>/lida', funcionario_notificacao_lida),
     path('api/funcionario/dashboard', funcionario_dashboard),
+    path('api/funcionario/chat', funcionario_chat),
     path('api/funcionario/meu-perfil', funcionario_meu_perfil),
     path('api/funcionario/meus-asos', funcionario_meus_asos),
     path('api/funcionario/meus-treinamentos', funcionario_meus_treinamentos),

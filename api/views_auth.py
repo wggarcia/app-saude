@@ -1,5 +1,4 @@
 from django.views.decorators.csrf import csrf_exempt
-import json
 import logging
 import os
 import random
@@ -31,6 +30,7 @@ from .services.auth_session import (
     validar_sessao_principal as _validar_sessao_principal,
     ativar_sessao as _ativar_sessao,
 )
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ def _login_conta(request, portal_tipo=None):
         return JsonResponse({"erro": "Use POST"}, status=405)
 
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -230,7 +230,7 @@ def api_login_modulo(request):
         return JsonResponse({"erro": "Use POST"}, status=405)
 
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -295,7 +295,7 @@ def registrar_empresa(request):
         return JsonResponse({"erro": "Use POST"}, status=405)
 
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -388,7 +388,7 @@ def login_dono_saas(request):
         return JsonResponse({"erro": "Use POST"}, status=405)
 
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -540,7 +540,7 @@ def verificar_codigo_email(request):
         return JsonResponse({"erro": "Use POST"}, status=405)
 
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -587,7 +587,7 @@ def reenviar_codigo_email(request):
         return JsonResponse({"erro": "Use POST"}, status=405)
 
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 

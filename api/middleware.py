@@ -1,15 +1,19 @@
 import json
 import jwt
 import logging
+import re
 import sys
 import time
 from datetime import timedelta
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.db import DataError
 from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.conf import settings
 from django.utils import timezone
 from .models import Empresa, EmpresaUsuario, DonoSaaS, DispositivoAutorizado
+from .services.corpo_json import CorpoInvalido
 
 logger = logging.getLogger(__name__)
 SESSION_IDLE_TIMEOUT = timedelta(minutes=15) if settings.DEBUG else timedelta(hours=8)
@@ -135,7 +139,12 @@ def _touch_dispositivo_empresa(empresa, device_id):
 
 
 def _client_ip(request):
-    remote_ip = request.META.get("REMOTE_ADDR", "unknown")
+    """IP do cliente, ou "" quando não dá para saber. Atrás de proxy por socket Unix
+    o REMOTE_ADDR vem vazio; a borda do Cloudflare informa o IP real."""
+    cf_ip = (request.META.get("HTTP_CF_CONNECTING_IP") or "").strip()
+    if cf_ip:
+        return cf_ip
+    remote_ip = request.META.get("REMOTE_ADDR") or ""
     if not getattr(settings, "TRUST_X_FORWARDED_FOR", False):
         return remote_ip
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
@@ -165,21 +174,27 @@ def _login_identifier(request):
 
 
 def _rate_limit_keys(request):
-    keys = [f"login_attempts:ip:{_client_ip(request)}"]
+    # Sem IP não há chave de IP: uma chave vazia seria a mesma para todos os clientes,
+    # e dez erros de uma pessoa bloqueariam o login de todas.
+    ip = _client_ip(request)
+    keys = [f"login_attempts:ip:{ip}"] if ip else []
     identifier = _login_identifier(request)
     if identifier:
         keys.append(f"login_attempts:principal:{identifier}")
     return keys
 
 
-def _rate_limit_login(request):
-    """Retorna True se o IP estiver bloqueado, False se ainda pode tentar."""
+def _rate_limit_login(request, so_conta=False):
+    """True se passou do limite. so_conta ignora o IP: muitos trabalhadores entram
+    pelo mesmo Wi-Fi da empresa, e o limite por IP travaria o login de todos."""
     from django.conf import settings
     if getattr(settings, "DJANGO_ENV", "") == "test" or "test" in sys.argv:
         return False
     now_ts = time.time()
     windows = {}
     for cache_key in _rate_limit_keys(request):
+        if so_conta and cache_key.startswith("login_attempts:ip:"):
+            continue
         attempts = cache.get(cache_key, [])
         attempts = [t for t in attempts if now_ts - t < _LOGIN_WINDOW_SECONDS]
         if len(attempts) >= _LOGIN_MAX_ATTEMPTS:
@@ -209,10 +224,41 @@ def _plano_expirado(empresa):
     return False
 
 
+_ROTA_CONFIRMAR_EPI = re.compile(r"^/api/sst/biometria/entregas/\d+/confirmar/?$")
+
+
+def _corpo_json_invalido(request):
+    """True se o cliente mandou JSON quebrado ou uma lista onde se espera um objeto."""
+    if "application/json" not in (request.content_type or ""):
+        return False
+    try:
+        return bool(request.body) and not isinstance(json.loads(request.body), dict)
+    except ValueError:
+        return True
+    except Exception:  # corpo já consumido pela view
+        return False
+
+
 class EmpresaMiddleware:
 
     def __init__(self, get_response):
         self.get_response = get_response
+
+    def process_exception(self, request, exception):
+        """Dado inválido enviado pelo cliente é 400, não erro interno."""
+        if not request.path.startswith("/api/"):
+            return None
+        if isinstance(exception, CorpoInvalido):
+            return JsonResponse({"erro": exception.mensagem}, status=400)
+        if isinstance(exception, (ValueError, AttributeError, TypeError, KeyError)) and _corpo_json_invalido(request):
+            return JsonResponse({"erro": "O corpo da requisição não é um objeto JSON válido."}, status=400)
+        # Filtro de URL que não vira número (?ano=abc): a mensagem do erro cita o próprio valor.
+        if isinstance(exception, ValueError) and any(v and repr(v) in str(exception) for v in request.GET.values()):
+            return JsonResponse({"erro": "Há um filtro com valor inválido."}, status=400)
+        if isinstance(exception, (ValidationError, DataError)):
+            logger.warning("Dado inválido em %s: %s", request.path, type(exception).__name__)
+            return JsonResponse({"erro": "Há um campo com valor inválido (data, número ou texto longo demais)."}, status=400)
+        return None
 
     def __call__(self, request):
         _rls_limpar()
@@ -263,6 +309,8 @@ class EmpresaMiddleware:
         }
         rotas_livres_prefixo = (
             "/api/epidemiologia/simulacao/",  # simulação nacional do estande/demo — token fixo no URL (Http404 se inválido); payload isolado "demo": true
+            "/clinica/resultado/",  # clínica externa preenche o laudo — token assinado no URL, sem login
+            "/api/colab/",          # app web do colaborador — código no URL, sem login
             "/clinica/aceitar/",  # convite publico de vinculo clinica-empresa (sem login pra visualizar)
             "/redefinir-senha/",
             "/api/funcionario/",   # portal do trabalhador — auth própria via Bearer
@@ -327,19 +375,46 @@ class EmpresaMiddleware:
             "/api/funcionario/buscar-cpf",
             "/api/paciente/acessar",
         )
-        if any(request.path.startswith(r) for r in rotas_login):
-            if _rate_limit_login(request):
+        rotas_login_por_conta = ("/api/funcionario/login", "/api/paciente/login")
+        por_conta = request.path.startswith(rotas_login_por_conta)
+        if por_conta or any(request.path.startswith(r) for r in rotas_login):
+            if _rate_limit_login(request, so_conta=por_conta):
                 return JsonResponse({
                     "status": "erro",
                     "mensagem": "Muitas tentativas de acesso. Aguarde alguns minutos.",
                     "codigo": "rate_limit",
                 }, status=429)
 
+        # /api/corporativo/ mistura rotas do colaborador (código no URL) com rotas do
+        # painel da empresa. As do painel seguem para a autenticação normal: sem ela,
+        # request.empresa não existe e a view recusa até quem está logado.
+        rotas_painel_corporativo = (
+            "/api/corporativo/cargos",
+            "/api/corporativo/funcoes-criticas",
+            "/api/corporativo/equipamentos",
+            "/api/corporativo/trilhas",
+            "/api/corporativo/evidencias",
+            "/api/corporativo/prontidao",
+            "/api/corporativo/rh/",
+        )
+
         if request.path in rotas_livres_exatas:
             return self.get_response(request)
 
-        for rota in rotas_livres_prefixo:
-            if request.path.startswith(rota):
+        if not request.path.startswith(rotas_painel_corporativo):
+            for rota in rotas_livres_prefixo:
+                if request.path.startswith(rota):
+                    return self.get_response(request)
+
+        # App do trabalhador confirmando o recebimento do próprio EPI: a rota fica em
+        # /api/sst/, mas quem chama é o trabalhador, com o token dele. Só esta rota
+        # aceita esse token; a view limita a entrega ao próprio trabalhador.
+        if _ROTA_CONFIRMAR_EPI.match(request.path):
+            from .views_funcionario_portal import _autenticar_funcionario
+            func = _autenticar_funcionario(request)
+            if func and func.empresa.ativo:
+                request.empresa = func.empresa
+                request.funcionario_app = func
                 return self.get_response(request)
 
         # ── VITA OS: pareamento de dispositivo (kiosk) ───────────────────────
@@ -422,7 +497,7 @@ class EmpresaMiddleware:
             try:
                 owner_data = jwt.decode(owner_token, settings.JWT_SECRET_KEY, algorithms=["HS256"])
                 dono = DonoSaaS.objects.get(id=owner_data["owner_id"], ativo=True)
-                if owner_data.get("session_key") != dono.sessao_ativa_chave:
+                if not owner_data.get("session_key") or owner_data["session_key"] != dono.sessao_ativa_chave:
                     if request.path.startswith("/api/"):
                         return JsonResponse({"erro": "sessão operacional encerrada"}, status=401)
                     return redirect("/operacao-central/")
@@ -481,7 +556,10 @@ class EmpresaMiddleware:
             else:
                 principal = empresa
 
-            if data.get("session_key") != principal.sessao_ativa_chave:
+            # Só token de sessão da empresa entra aqui. Os tokens do trabalhador e do
+            # paciente usam a mesma chave e trazem empresa_id, mas não session_key: sem
+            # exigir valor, eles casariam com uma conta sem sessão aberta (None == None).
+            if not data.get("session_key") or data["session_key"] != principal.sessao_ativa_chave:
                 if request.path.startswith("/api/"):
                     return JsonResponse({"erro": "sessão encerrada ou substituída"}, status=401)
                 login_target = "/login-governo/" if empresa.tipo_conta == Empresa.TIPO_GOVERNO else "/login-empresa/"

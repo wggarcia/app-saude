@@ -2652,11 +2652,11 @@ def _reset_empresa(empresa):
     removidos += demo_trein.count()
     demo_trein.delete()
 
-    demo_aso = ASOOcupacional.objects.filter(empresa=empresa, medico__icontains="Demo")
+    demo_aso = ASOOcupacional.objects.filter(empresa=empresa, medico_responsavel__icontains="Demo")
     removidos += demo_aso.count()
     demo_aso.delete()
 
-    demo_epi = EPIItem.objects.filter(empresa=empresa, ca__icontains="DEMO")
+    demo_epi = EPIItem.objects.filter(empresa=empresa, ca_numero__icontains="DEMO")
     removidos += demo_epi.count()
     demo_epi.delete()
 

@@ -37,7 +37,7 @@ def _empresa(email, pacote_codigo):
     return Empresa.objects.create(
         nome="Command Center Teste", email=email, senha=make_password("123456"), ativo=True,
         tipo_conta=Empresa.TIPO_EMPRESA, pacote_codigo=pacote_codigo,
-        sessao_ativa_chave="", max_dispositivos=10, max_usuarios=10,
+        sessao_ativa_chave="chave-teste", max_dispositivos=10, max_usuarios=10,
     )
 
 

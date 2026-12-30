@@ -330,6 +330,8 @@ def api_rbac_atribuir(request):
     empresa = _empresa_autenticada(request)
     if not empresa:
         return JsonResponse({"erro": "Não autenticado"}, status=401)
+    if request.method != "POST":
+        return JsonResponse({"erro": "Use POST"}, status=405)
 
     try:
         import json as _json

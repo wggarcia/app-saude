@@ -4,7 +4,6 @@ Autenticação via email + senha (criado pelo funcionário no app)
 ou via CPF + data de nascimento (legado).
 """
 import jwt
-import json
 import hmac
 import hashlib
 import secrets
@@ -22,8 +21,9 @@ from .models import (
     AssinaturaDocumentoSST, CredencialAppFuncionario, NotificacaoFuncionario,
     SolicitacaoExame,
 )
-from .middleware import _rls_set_empresa
+from .middleware import _client_ip, _rls_set_empresa, clear_login_rate_limit
 from .services.employee_notifications import solicitacao_portal_dict
+from .services.corpo_json import ler_corpo
 
 
 # Alias da conexão que BYPASSA o RLS (papel dono do banco). Usado apenas em
@@ -52,7 +52,7 @@ def funcionario_salvar_fcm_token(request):
         return JsonResponse({"erro": "Não autorizado"}, status=401)
 
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -190,10 +190,7 @@ def funcionario_buscar_cpf(request):
     # Rate limiting: impede enumeração de CPFs (LGPD — CPF é dado pessoal e o
     # endpoint revela nome/empresa/cargo de qualquer funcionário). Máx. 10 por
     # IP por minuto.
-    ip = (
-        request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
-        or request.META.get("REMOTE_ADDR", "unknown")
-    )
+    ip = _client_ip(request) or "desconhecido"
     rl_key = f"func_buscar_cpf_rl:{ip}"
     tentativas = cache.get(rl_key, 0)
     if tentativas >= 10:
@@ -201,7 +198,7 @@ def funcionario_buscar_cpf(request):
     cache.set(rl_key, tentativas + 1, timeout=60)
 
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -257,7 +254,7 @@ def funcionario_registrar(request):
     if request.method != "POST":
         return JsonResponse({"erro": "Use POST"}, status=405)
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -323,7 +320,7 @@ def funcionario_login(request):
     if request.method != "POST":
         return JsonResponse({"erro": "Use POST"}, status=405)
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -345,6 +342,7 @@ def funcionario_login(request):
         func = cred.funcionario
         if not func.ativo:
             return JsonResponse({"erro": "Conta desativada. Fale com o RH."}, status=403)
+        clear_login_rate_limit(request)
         token = _token_funcionario(func)
         return JsonResponse({
             "status": "ok",
@@ -356,34 +354,11 @@ def funcionario_login(request):
             "email": email,
         })
 
-    # ── login legado por CPF (fallback) ──
-    cpf = _cpf_limpo(dados.get("cpf", ""))
-    if not cpf:
-        return JsonResponse({"erro": "E-mail ou CPF é obrigatório"}, status=400)
-
-    func = (
-        _funcionarios_ativos_por_cpf(cpf)
-        .select_related("empresa")
-        .order_by("-criado_em")
-        .first()
+    # O login só por CPF foi encerrado: CPF não é segredo e não prova quem está entrando.
+    return JsonResponse(
+        {"erro": "Entre com seu e-mail e senha. Se ainda não tem conta, faça o primeiro acesso pelo CPF."},
+        status=400,
     )
-    if not func:
-        return JsonResponse({"erro": "Funcionário não encontrado"}, status=404)
-
-    nascimento = dados.get("data_nascimento", "")
-    if func.data_nascimento and nascimento:
-        if str(func.data_nascimento) != nascimento:
-            return JsonResponse({"erro": "Data de nascimento incorreta"}, status=401)
-
-    token = _token_funcionario(func)
-    return JsonResponse({
-        "status": "ok",
-        "token": token,
-        "funcionario_id": func.id,
-        "nome": func.nome,
-        "cargo": func.cargo,
-        "empresa_nome": func.empresa.nome,
-    })
 
 
 # ── notificações ────────────────────────────────────────────────────────────

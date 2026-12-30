@@ -34,10 +34,11 @@ from .models import (
     CredencialAppPaciente, IdentidadePaciente, PacienteInternado, ResultadoExame,
     AgendamentoPaciente, MensagemPacientePortal,
 )
-from .middleware import _rls_set_empresa
+from .middleware import _client_ip, _rls_set_empresa, clear_login_rate_limit
 from .access_control import get_setor
 from .services.identidade_paciente import resolver_identidade
 from .utils import cpf_digitos
+from .services.corpo_json import ler_corpo
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +93,7 @@ def _internacoes_por_cpf_dob(cpf, data_nascimento):
         PacienteInternado.objects.using(_OWNER_DB)
         .filter(filtro, data_nascimento=data_nascimento)
         .select_related("empresa")
+        .order_by("id")
     )
     return [p for p in qs if _empresa_eh_hospital(p.empresa)]
 
@@ -174,10 +176,7 @@ def paciente_acessar(request):
     if request.method != "POST":
         return JsonResponse({"erro": "Use POST"}, status=405)
 
-    ip = (
-        request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
-        or request.META.get("REMOTE_ADDR", "unknown")
-    )
+    ip = _client_ip(request) or "desconhecido"
     rl_key = f"paciente_acessar_rl:{ip}"
     tentativas = cache.get(rl_key, 0)
     if tentativas >= 10:
@@ -185,7 +184,7 @@ def paciente_acessar(request):
     cache.set(rl_key, tentativas + 1, timeout=60)
 
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -239,7 +238,7 @@ def paciente_registrar(request):
     if request.method != "POST":
         return JsonResponse({"erro": "Use POST"}, status=405)
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -299,7 +298,7 @@ def paciente_login(request):
     if request.method != "POST":
         return JsonResponse({"erro": "Use POST"}, status=405)
     try:
-        dados = json.loads(request.body)
+        dados = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
 
@@ -317,6 +316,7 @@ def paciente_login(request):
     if not cred or not check_password(senha, cred.senha):
         return JsonResponse({"erro": "E-mail ou senha incorretos"}, status=401)
 
+    clear_login_rate_limit(request)
     cred.ultimo_login = timezone.now()
     cred.save(update_fields=["ultimo_login", "atualizado_em"])
     identidade = cred.identidade
@@ -778,7 +778,7 @@ def paciente_mensagens(request):
 
     if request.method == "POST":
         try:
-            texto = (json.loads(request.body or "{}").get("texto") or "").strip()
+            texto = (ler_corpo(request).get("texto") or "").strip()
         except Exception:
             texto = ""
         if not texto:
@@ -862,7 +862,7 @@ def hospital_agenda(request):
         return JsonResponse({"agendamentos": items})
 
     try:
-        b = json.loads(request.body or "{}")
+        b = ler_corpo(request)
     except Exception:
         return JsonResponse({"erro": "JSON inválido"}, status=400)
     ident = _identidade_para(emp, b.get("identidade_id"))
@@ -892,7 +892,7 @@ def hospital_agenda_status(request, pk):
     if not emp:
         return JsonResponse({"erro": "Não autenticado ou setor incorreto"}, status=401)
     try:
-        novo = (json.loads(request.body or "{}").get("status") or "").strip()
+        novo = (ler_corpo(request).get("status") or "").strip()
     except Exception:
         novo = ""
     if novo not in ("realizado", "cancelado", "agendado", "confirmado"):
@@ -981,7 +981,7 @@ def hospital_paciente_responder(request, identidade_id):
     if not ident:
         return JsonResponse({"erro": "Paciente não encontrado"}, status=404)
     try:
-        b = json.loads(request.body or "{}")
+        b = ler_corpo(request)
     except Exception:
         b = {}
     texto = (b.get("texto") or "").strip()

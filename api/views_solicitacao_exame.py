@@ -1058,6 +1058,7 @@ def api_link_resultado(request, sol_id: int):
     })
 
 
+@csrf_exempt  # rota pública: a credencial é o token assinado no URL
 def clinica_resultado_page(request, sol_id: int, token: str):
     """
     GET /clinica/resultado/<sol_id>/<token>/
@@ -1075,9 +1076,12 @@ def clinica_resultado_page(request, sol_id: int, token: str):
     if timezone.now().timestamp() > expira_em_ts:
         return JsonResponse({"erro": "Link inválido ou expirado"}, status=403)
 
-    sol = SolicitacaoExame.objects.filter(id=sol_id).select_related(
-        "funcionario", "empresa"
-    ).first()
+    # Página pública: o token assinado identifica a solicitação e, por ela, o tenant.
+    from .services.rls import localizar_e_fixar
+    sol = localizar_e_fixar(
+        SolicitacaoExame, lambda s: s.empresa_id,
+        select_related=("funcionario", "empresa"), id=sol_id,
+    )
     if not sol:
         return JsonResponse({"erro": "Solicitação não encontrada"}, status=404)
 

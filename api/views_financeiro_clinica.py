@@ -256,7 +256,9 @@ def api_fatura_pdf(request, fatura_id):
         from reportlab.lib.units import cm
         import io
 
-        fatura = FaturaClinica.objects.get(id=fatura_id, clinica=empresa)
+        fatura = FaturaClinica.objects.filter(id=fatura_id, clinica=empresa).first()
+        if not fatura:
+            return JsonResponse({"erro": "Fatura não encontrada"}, status=404)
         buf = io.BytesIO()
         doc = SimpleDocTemplate(buf, pagesize=A4,
                                 leftMargin=2*cm, rightMargin=2*cm,
