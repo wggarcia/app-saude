@@ -26,8 +26,10 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
     setState(() { _loading = true; _erro = null; });
     try {
       final d = await FuncionarioSstService.notificacoes();
+      if (!mounted) return;
       setState(() => _items = List<Map<String, dynamic>>.from(d['notificacoes'] ?? []));
     } catch (e) {
+      if (!mounted) return;
       setState(() => _erro = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -36,6 +38,7 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
 
   Future<void> _marcarLida(int id) async {
     await FuncionarioSstService.marcarLida(id);
+    if (!mounted) return;
     setState(() {
       for (var item in _items) {
         if (item['id'] == id) item['lida'] = true;
@@ -49,6 +52,7 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
     for (final item in naolidas) {
       await FuncionarioSstService.marcarLida(item['id'] as int);
     }
+    if (!mounted) return;
     setState(() {
       for (final item in _items) {
         item['lida'] = true;
@@ -59,6 +63,7 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
 
   Future<void> _deletar(int id) async {
     await FuncionarioSstService.deletarNotificacao(id);
+    if (!mounted) return;
     setState(() => _items.removeWhere((i) => i['id'] == id));
   }
 
@@ -84,6 +89,7 @@ class _TelaNotificacoesState extends State<TelaNotificacoes> {
     if (confirmar != true) return;
 
     await FuncionarioSstService.limparNotificacoesLidas();
+    if (!mounted) return;
     setState(() => _items.removeWhere((i) => i['lida'] == true));
   }
 

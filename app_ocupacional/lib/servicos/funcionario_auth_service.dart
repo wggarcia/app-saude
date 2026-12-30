@@ -120,6 +120,7 @@ class FuncionarioAuthService {
   }
 
   static Future<void> logout() async {
+    await FcmService.esquecerAparelho();
     await _storage.deleteAll();
   }
 }

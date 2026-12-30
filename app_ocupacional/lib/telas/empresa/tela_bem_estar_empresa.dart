@@ -1,10 +1,6 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
-import '../../config.dart';
-import '../../servicos/empresa_auth_service.dart';
+import '../../servicos/empresa_sst_service.dart';
 
 class TelaBemEstarEmpresa extends StatefulWidget {
   const TelaBemEstarEmpresa({super.key});
@@ -28,17 +24,11 @@ class _TelaBemEstarEmpresaState extends State<TelaBemEstarEmpresa> {
   Future<void> _carregar() async {
     setState(() { _loading = true; _erro = null; });
     try {
-      final token = await EmpresaAuthService.token();
-      final r = await http.get(
-        Uri.parse('${Config.baseUrl}/api/sst/bem-estar/resumo?dias=$_dias'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-      if (r.statusCode == 200) {
-        setState(() => _dados = jsonDecode(r.body) as Map<String, dynamic>);
-      } else {
-        throw Exception('Erro ${r.statusCode}');
-      }
+      final dados = await EmpresaSstService.bemEstar(_dias);
+      if (!mounted) return;
+      setState(() => _dados = dados);
     } catch (e) {
+      if (!mounted) return;
       setState(() => _erro = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -46,12 +36,15 @@ class _TelaBemEstarEmpresaState extends State<TelaBemEstarEmpresa> {
   }
 
   Future<void> _marcarResolvido(int id) async {
-    final token = await EmpresaAuthService.token();
-    await http.patch(
-      Uri.parse('${Config.baseUrl}/api/sst/bem-estar/$id/resolvido'),
-      headers: {'Authorization': 'Bearer $token'},
-    );
-    await _carregar();
+    try {
+      await EmpresaSstService.marcarContatoResolvido(id);
+      if (mounted) await _carregar();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
   }
 
   void _mudarPeriodo(int dias) {

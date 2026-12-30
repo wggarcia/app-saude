@@ -51,6 +51,7 @@ class _TelaBemEstarState extends State<TelaBemEstar> {
         Uri.parse('${Config.baseUrl}/api/funcionario/bem-estar'),
         headers: {'Authorization': 'Bearer $token'},
       );
+      if (!mounted) return;
       if (r.statusCode == 200) {
         final data = jsonDecode(r.body) as Map<String, dynamic>;
         setState(() => _historico = List<Map<String, dynamic>>.from(data['checkins'] ?? []));
@@ -81,6 +82,7 @@ class _TelaBemEstarState extends State<TelaBemEstar> {
           'quer_contato': _precisaAjuda && _querContato,
         }),
       );
+      if (!mounted) return;
       if (r.statusCode == 201) {
         setState(() { _enviado = true; _enviando = false; });
         await _carregarHistorico();

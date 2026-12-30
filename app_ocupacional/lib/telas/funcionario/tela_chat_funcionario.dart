@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../servicos/funcionario_auth_service.dart';
 import '../../servicos/funcionario_sst_service.dart';
 
 /// Chat direto entre funcionário e empresa/RH — polling a cada 8 segundos.
@@ -21,7 +20,6 @@ class _TelaChatFuncionarioState extends State<TelaChatFuncionario> {
   static const _bg      = Color(0xFF071820);
 
   // ── Estado ─────────────────────────────────────────────────────────────────
-  String? _aliasCodigo;   // sst-{func_id}
   List<dynamic> _msgs = const [];
   bool _loadingInicial = true;
   bool _enviando = false;
@@ -51,25 +49,14 @@ class _TelaChatFuncionarioState extends State<TelaChatFuncionario> {
   }
 
   Future<void> _inicializar() async {
-    final funcId = await FuncionarioAuthService.funcId();
-    if (funcId == null) {
-      if (!mounted) return;
-      setState(() {
-        _erro = 'Não foi possível identificar seu cadastro.\nFaça logout e entre novamente.';
-        _loadingInicial = false;
-      });
-      return;
-    }
-    _aliasCodigo = 'sst-$funcId';
     await _carregarMensagens(inicial: true);
+    if (!mounted) return;
     _timer = Timer.periodic(const Duration(seconds: 8), (_) => _carregarMensagens());
   }
 
   Future<void> _carregarMensagens({bool inicial = false}) async {
-    if (_aliasCodigo == null) return;
     try {
       final data = await FuncionarioSstService.chatMensagens(
-        _aliasCodigo!,
         desde: inicial ? null : _ultimaData,
       );
       if (!mounted) return;
@@ -121,13 +108,13 @@ class _TelaChatFuncionarioState extends State<TelaChatFuncionario> {
 
   Future<void> _enviar() async {
     final texto = _input.text.trim();
-    if (texto.isEmpty || _aliasCodigo == null || _enviando) return;
+    if (texto.isEmpty || _enviando) return;
 
     setState(() => _enviando = true);
     _input.clear();
 
     try {
-      final data = await FuncionarioSstService.chatEnviar(_aliasCodigo!, texto);
+      final data = await FuncionarioSstService.chatEnviar(texto);
       if (!mounted) return;
       final msg = data['mensagem'];
       if (msg != null) {
@@ -191,7 +178,7 @@ class _TelaChatFuncionarioState extends State<TelaChatFuncionario> {
                               fontSize: 13,
                               color: Colors.white)),
                       Text(
-                        _aliasCodigo != null ? 'Conversa direta segura' : 'Carregando...',
+                        'Conversa direta segura',
                         style: const TextStyle(fontSize: 11, color: Colors.white38),
                       ),
                     ],
