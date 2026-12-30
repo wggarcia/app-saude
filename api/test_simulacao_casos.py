@@ -1,17 +1,20 @@
 """Simulação de casos: horário plausível e nenhum efeito sobre indicador real."""
 import json
+import secrets
 from datetime import datetime
 from io import StringIO
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+from django.contrib.auth.hashers import make_password
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import RequestFactory, TestCase
 from django.utils import timezone
 
+from api import epidemiologia
 from api.governanca import api_matriz_decisao
-from api.models import RegistroSintoma
+from api.models import Empresa, RegistroSintoma
 from api.test_public_integrity import _OwnerSharesDefaultMixin
 from api.views import _empresa_app_publico
 
@@ -64,3 +67,48 @@ class SimulacaoCasosTests(_OwnerSharesDefaultMixin, TestCase):
             empresa=self.empresa, febre=True, tosse=True, perda_olfato_paladar=True,
             cidade="Niterói", estado="Rio de Janeiro", bairro="Icaraí")
         self.assertTrue(self._radar()["radar"]["doenca_dominante"])
+
+
+class DemonstracaoGovernoTests(_OwnerSharesDefaultMixin, TestCase):
+    databases = {"default", "owner"}
+    ROTA = "/api/epidemiologia/demonstracao"
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        epidemiologia.clear_panorama_cache()
+        _empresa_app_publico()
+
+    def _entrar(self, tipo):
+        senha = secrets.token_hex(8)
+        conta = Empresa.objects.create(
+            nome="Conta", email="conta@teste.com", senha=make_password(senha),
+            ativo=True, tipo_conta=tipo, acesso_governo=tipo == Empresa.TIPO_GOVERNO)
+        self.client.post("/api/login", data=json.dumps({
+            "email": conta.email, "senha": senha, "device_id": "dev"}),
+            content_type="application/json")
+
+    def test_governo_ve_os_simulados_so_na_demonstracao(self):
+        self._entrar(Empresa.TIPO_GOVERNO)
+        vazio = self.client.get(self.ROTA).json()
+        self.assertEqual(vazio["casos_simulados_30d"], 0)
+
+        call_command("simular_casos_mpox_covid", total=20, mpox=10, dias=2,
+                     aplicar=True, stdout=StringIO())
+        demo = self.client.get(self.ROTA)
+        self.assertEqual(demo.json()["casos_simulados_30d"], 20)
+        self.assertTrue(demo.json()["simulacao_incluida"])
+        self.assertIn("no-store", demo["Cache-Control"])
+
+        publico = self.client.get("/api/epidemiologia").json()
+        self.assertEqual(publico["overview"]["raw_total_cases"], 0)
+        self.assertNotIn("simulacao_incluida", publico)
+
+        painel = self.client.get("/dashboard-governo/")
+        self.assertContains(painel, 'id="demoBtn"')
+        self.assertContains(painel, 'id="demoBanner"')
+
+    def test_outras_contas_nao_abrem_a_demonstracao(self):
+        self.assertEqual(self.client.get(self.ROTA).status_code, 401)
+        self._entrar(Empresa.TIPO_EMPRESA)
+        self.assertEqual(self.client.get(self.ROTA).status_code, 403)

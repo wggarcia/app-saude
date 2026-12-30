@@ -6,9 +6,9 @@
   <meta charset="UTF-8">
   <title>SoloCRT Governo</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css">
-  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
@@ -779,6 +779,13 @@
         font-size: 0.76rem;
       }
     }
+    /* Aviso do modo demonstração: fixo no rodapé para não cobrir o aviso de projeção. */
+    #demoBanner{position:fixed;bottom:0;left:0;right:0;z-index:1300;padding:10px 16px;text-align:center;
+      background:#ffb347;color:#041018;font-size:.88rem;font-weight:800;line-height:1.35}
+    #demoBanner[hidden]{display:none}
+    #demoBtn[aria-pressed="true"]{background:#ffb347;color:#041018}
+    body.modo-demo .toggle-bottom,body.modo-demo .bottom-sheet,
+    body.modo-demo .quick-link,body.modo-demo .leaflet-bottom{margin-bottom:44px}
     /* ── Monitor de Notícias Epidemiológicas ───────────────────────────── */
     .news-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
     .news-kpi{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:8px 10px}
@@ -856,6 +863,10 @@
     </span>
   </div>
 
+  <div id="demoBanner" role="status" hidden>
+    MODO DEMONSTRAÇÃO: o mapa inclui casos simulados. Não use para decisão de vigilância.
+  </div>
+
   <div class="hud">
     <div class="topbar">
       <section class="card">
@@ -883,6 +894,7 @@
           <button class="btn" id="toggleLeftDock">Filtros</button>
           <button class="btn" id="toggleRightDock">Inteligencia</button>
           <button class="btn" id="toggleBottomSheet">Situacao</button>
+          <button class="btn" id="demoBtn" type="button" aria-pressed="false">Ver demonstração</button>
           <button class="btn" id="exportJsonBtn">Exportar JSON</button>
           <button class="btn" id="exportCsvBtn">Exportar CSV</button>
           <button class="btn primary" id="refreshBtn">Atualizar</button>
@@ -1215,6 +1227,11 @@
         ? { tileSize: 512, zoomOffset: -1, maxZoom: 18, attribution: "&copy; Mapbox & OpenStreetMap" }
         : { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }
     ).addTo(map);
+
+    // Modo demonstração: só em memória, então recarregar a página volta ao dado real.
+    const DEMO_ENDPOINT = "/api/epidemiologia/demonstracao";
+    let modoDemo = false;
+    let panoramaPedido = 0;   // descarta resposta atrasada do outro modo
 
     let panorama = null;
     let selectedAreaId = null;
@@ -1648,6 +1665,7 @@
     }
 
     async function publishGovernmentAlert() {
+      if (bloqueadoNaDemo()) return;
       const payload = {
         titulo: govAlertTitle.value.trim(),
         mensagem: govAlertMessage.value.trim(),
@@ -1680,6 +1698,7 @@
     }
 
     async function governAlertFlow(alertaId, acao, options = {}) {
+      if (bloqueadoNaDemo()) return null;
       const justificativa = acao === "revogar" ? prompt("Informe a justificativa da revogacao:") || "" : "";
       if (acao === "excluir" && !confirm("Deseja excluir este alerta revogado da barra lateral?")) {
         return null;
@@ -2181,9 +2200,60 @@
       });
     }
 
-    async function loadPanorama() {
-      const response = await fetch(PANORAMA_ENDPOINT);
-      panorama = await response.json();
+    function aplicarModoDemo(ligado) {
+      modoDemo = ligado;
+      const botao = document.getElementById("demoBtn");
+      botao.setAttribute("aria-pressed", String(ligado));
+      botao.textContent = ligado ? "Sair da demonstração" : "Ver demonstração";
+      document.getElementById("demoBanner").hidden = !ligado;
+      document.body.classList.toggle("modo-demo", ligado);
+    }
+
+    async function alternarDemo() {
+      const ligar = !modoDemo;
+      // O aviso entra ANTES dos casos simulados e só sai DEPOIS deles.
+      if (ligar) aplicarModoDemo(true);
+      stateFilter.value = "";
+      cityFilter.value = "";
+      mapUserMoved = false;
+      const ok = await loadPanorama(ligar);
+      if (ok === null) return;           // outro pedido mais novo assumiu
+      if (!ok) {
+        if (ligar) aplicarModoDemo(false);
+        _t(ligar ? "Não foi possível abrir a demonstração." : "Não foi possível voltar aos dados reais. Recarregue a página.", "err");
+        return;
+      }
+      if (!ligar) {
+        // Sem foco real, nada redesenha o painel de detalhe: limpa o simulado.
+        if (!getAreas().length) {
+          selectedAreaId = null;
+          document.getElementById("detailsBody").innerHTML = "Sem focos no momento.";
+          bottomVisible = false;
+          updatePanels();
+        }
+        aplicarModoDemo(false);
+      } else if (!panorama.casos_simulados_30d) _t("Nenhum caso simulado gravado nos últimos 30 dias.", "warn");
+    }
+
+    // Alerta e exportação valem para dado real: ficam bloqueados na demonstração.
+    function bloqueadoNaDemo() {
+      if (modoDemo) _t("Saia da demonstração para usar esta função.", "warn");
+      return modoDemo;
+    }
+
+    // Devolve true se desenhou, false se falhou e null se a resposta chegou atrasada.
+    async function loadPanorama(demo = modoDemo) {
+      const pedido = ++panoramaPedido;
+      let dados;
+      try {
+        const response = await fetch(demo ? DEMO_ENDPOINT : PANORAMA_ENDPOINT);
+        dados = response.ok ? await response.json() : null;
+      } catch (e) {
+        dados = null;
+      }
+      if (pedido !== panoramaPedido) return null;
+      if (!dados) return false;
+      panorama = dados;
       document.getElementById("generatedAt").textContent = `Atualizado em ${new Date(panorama.generated_at).toLocaleString("pt-BR")}`;
       document.getElementById("institutionalNote").textContent = panorama?.overview?.institutional_note || "";
       populateFilters();
@@ -2214,6 +2284,7 @@
           selectArea(areas[0]);
         }
       }
+      return true;
     }
 
     const _modeHints = {
@@ -2233,12 +2304,15 @@
       element.addEventListener("change", () => { mapUserMoved = false; loadPanorama(); });
     });
 
-    document.getElementById("refreshBtn").addEventListener("click", loadPanorama);
+    document.getElementById("refreshBtn").addEventListener("click", () => loadPanorama());
+    document.getElementById("demoBtn").addEventListener("click", alternarDemo);
     document.getElementById("publishGovAlertBtn").addEventListener("click", publishGovernmentAlert);
     document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      if (bloqueadoNaDemo()) return;
       window.location.href = "/api/epidemiologia/briefing?format=json";
     });
     document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      if (bloqueadoNaDemo()) return;
       window.location.href = "/api/epidemiologia/briefing?format=csv";
     });
     document.getElementById("toggleLeftDock").addEventListener("click", () => {
@@ -2270,7 +2344,7 @@
     loadPanorama();
     loadOfficialBrazil();
     // Painel epidemiológico: 30s (alinhado ao cache de 45s do servidor).
-    setInterval(loadPanorama, 30000);
+    setInterval(() => loadPanorama(), 30000);
     // Fontes oficiais externas: 5 min (cache de 15 min no servidor torna polling rápido inútil).
     setInterval(loadOfficialBrazil, 300000);
 
