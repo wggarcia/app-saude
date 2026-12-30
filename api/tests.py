@@ -6588,8 +6588,10 @@ class AnalisarNoticiasIACommandTests(TestCase):
 
     def _haiku_response(self, payload: dict):
         raw_json = json.dumps(payload)
-        content_block = type("Block", (), {"text": raw_json})()
-        return type("Resp", (), {"content": [content_block]})()
+        # Como na API real: o bloco de pensamento vem antes do texto.
+        pensamento = type("Block", (), {"type": "thinking", "text": None})()
+        texto = type("Block", (), {"type": "text", "text": raw_json})()
+        return type("Resp", (), {"content": [pensamento, texto]})()
 
     def _mock_client(self, resp):
         class FakeMsgs:

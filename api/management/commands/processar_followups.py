@@ -20,6 +20,9 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
+# Mesmo limite de enviar_prospeccao_diaria: falha seguida é defeito do sistema.
+LIMITE_FALHAS_SEGUIDAS = 5
+
 
 class Command(BaseCommand):
     help = "Envia follow-ups automáticos para leads que estão aguardando"
@@ -65,6 +68,7 @@ class Command(BaseCommand):
 
         enviados = 0
         erros = 0
+        falhas_seguidas = 0
 
         for lead in leads_pendentes:
             seq = _seq_por_status.get(lead.status, 2)
@@ -84,7 +88,12 @@ class Command(BaseCommand):
             except Exception as exc:
                 self.stderr.write(f"    ERRO ao gerar email: {exc}")
                 erros += 1
+                falhas_seguidas += 1
+                if falhas_seguidas >= LIMITE_FALHAS_SEGUIDAS:
+                    self.stderr.write(f"    {falhas_seguidas} falhas seguidas ao gerar — parando o lote.")
+                    break
                 continue
+            falhas_seguidas = 0
 
             email_obj = EmailProspeccao.objects.create(
                 lead=lead,

@@ -19,6 +19,7 @@ import logging
 
 from django.conf import settings
 
+from .ia_resposta import HAIKU, SEM_PENSAMENTO, RespostaIAInvalidaError, texto_completo
 from .planos import PACOTES_SAAS
 
 logger = logging.getLogger(__name__)
@@ -492,23 +493,25 @@ Separe cada seção com exatamente essas marcações:
         import anthropic
         client = anthropic.Anthropic(api_key=api_key)
         response = client.messages.create(
-            model="claude-haiku-5-5",
-            max_tokens=1500,
+            model=HAIKU,
+            max_tokens=3000,
             system=system,
             messages=[{"role": "user", "content": user_msg}],
+            extra_body=SEM_PENSAMENTO[HAIKU],
         )
-        raw = response.content[0].text
+        raw = texto_completo(response)
 
         # Parse sections
         assunto = _extract_section(raw, "---ASSUNTO---", "---CORPO_HTML---").strip()
         corpo_html = _extract_section(raw, "---CORPO_HTML---", "---CORPO_TEXTO---").strip()
         corpo_texto = _extract_section(raw, "---CORPO_TEXTO---", "---FIM---").strip()
 
-        # Fallback if parsing fails
+        # Sem o corpo no formato pedido, não há e-mail: antes o texto cru da IA,
+        # com os marcadores, ia para o lead.
+        if not corpo_html:
+            raise RespostaIAInvalidaError("resposta da IA sem a seção CORPO_HTML")
         if not assunto:
             assunto = f"SoloCRT Saúde — solução para {lead.get_tipo_display()}"
-        if not corpo_html:
-            corpo_html = f"<p>{corpo_texto or raw}</p>"
 
         logger.info("email_ai: gerado seq=%s lead=%s", seq, lead.email)
         return {"assunto": assunto, "corpo_html": corpo_html, "corpo_texto": corpo_texto}

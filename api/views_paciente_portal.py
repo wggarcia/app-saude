@@ -38,6 +38,7 @@ from .middleware import _rls_set_empresa
 from .access_control import get_setor
 from .services.identidade_paciente import resolver_identidade
 from .utils import cpf_digitos
+from .ia_resposta import SEM_PENSAMENTO, SONNET, texto_da_resposta
 
 logger = logging.getLogger(__name__)
 
@@ -554,10 +555,11 @@ def paciente_exame_explicar(request, pk):
             f"Laudo do médico: {r.laudo or '—'}"
         )
         resp = client.messages.create(
-            model="claude-sonnet-5-5", max_tokens=600,
+            model=SONNET, max_tokens=600,
             system=system, messages=[{"role": "user", "content": user_msg}],
+            extra_body=SEM_PENSAMENTO[SONNET],
         )
-        texto = (resp.content[0].text or "").strip()
+        texto = texto_da_resposta(resp)
         if not texto:
             return JsonResponse(_explicar_fallback(nomes, r.laudo, r.resultados_json))
         return JsonResponse({"explicacao": texto, "fonte": "ia"})

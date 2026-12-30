@@ -32,6 +32,8 @@ import uuid
 import requests
 from django.conf import settings
 
+from .ia_resposta import HAIKU, SEM_PENSAMENTO, texto_completo
+
 logger = logging.getLogger(__name__)
 
 # ─── Conteúdo (Claude) ─────────────────────────────────────────────────────────
@@ -90,12 +92,13 @@ Separe com exatamente:
         import anthropic
         client = anthropic.Anthropic(api_key=api_key)
         response = client.messages.create(
-            model="claude-haiku-5-5",
-            max_tokens=600,
+            model=HAIKU,
+            max_tokens=1000,
             system=system,
             messages=[{"role": "user", "content": user_msg}],
+            extra_body=SEM_PENSAMENTO[HAIKU],
         )
-        raw = response.content[0].text
+        raw = texto_completo(response)
         titulo = _extract_section(raw, "---TITULO---", "---LEGENDA---").strip()
         legenda = _extract_section(raw, "---LEGENDA---", "---FIM---").strip()
         if not titulo:

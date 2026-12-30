@@ -21,6 +21,7 @@ from .access_control import (
     api_requer_feature, get_setor, requer_setor, requer_feature_pacote,
     requer_operacao_page, requer_permissao_modulo,
 )
+from .ia_resposta import SEM_PENSAMENTO, SONNET, texto_da_resposta
 
 logger = logging.getLogger(__name__)
 
@@ -393,10 +394,11 @@ def api_qualidade_ia_analise(request, pk):
             f"Ação já tomada: {inc.acao_tomada or '—'}"
         )
         resp = client.messages.create(
-            model="claude-sonnet-5-5", max_tokens=1200,
+            model=SONNET, max_tokens=1200,
             system=system, messages=[{"role": "user", "content": user_msg}],
+            extra_body=SEM_PENSAMENTO[SONNET],
         )
-        raw = (resp.content[0].text or "").strip()
+        raw = texto_da_resposta(resp)
         if raw.startswith("```"):
             raw = raw.strip("`")
             if raw[:4].lower() == "json":

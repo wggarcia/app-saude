@@ -13,7 +13,9 @@ import os
 
 from django.core.management.base import BaseCommand
 
-MODEL_ID = "claude-haiku-5-5"
+from api.ia_resposta import HAIKU, SEM_PENSAMENTO, texto_da_resposta
+
+MODEL_ID = HAIKU
 
 
 class Command(BaseCommand):
@@ -40,10 +42,11 @@ class Command(BaseCommand):
             client = anthropic.Anthropic(api_key=api_key)
             response = client.messages.create(
                 model=MODEL_ID,
-                max_tokens=10,
+                max_tokens=20,
                 messages=[{"role": "user", "content": "Responda apenas: OK"}],
+                extra_body=SEM_PENSAMENTO[MODEL_ID],
             )
-            resposta = response.content[0].text.strip()
+            resposta = texto_da_resposta(response)
             self.stdout.write(
                 self.style.SUCCESS(
                     f"ANTHROPIC_API_KEY OK — resposta do modelo: '{resposta}'"
