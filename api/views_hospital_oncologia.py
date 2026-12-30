@@ -23,6 +23,7 @@ from .access_control import (
     api_requer_feature, api_requer_permissao_modulo, get_setor, requer_setor,
     requer_feature_pacote, requer_operacao_page, requer_permissao_modulo,
 )
+from .ia_resposta import SEM_PENSAMENTO, SONNET, texto_da_resposta
 
 logger = logging.getLogger(__name__)
 
@@ -1996,12 +1997,13 @@ def api_onco_resumo_ia(request):
         # LGPD-first e um auditor de operadora pergunta exatamente isto.
         jornada_ia = {k: v for k, v in jornada.items() if k != "paciente"}
         resp = client.messages.create(
-            model="claude-sonnet-5-5", max_tokens=1500,
+            model=SONNET, max_tokens=1500,
             system=system,
             messages=[{"role": "user",
                        "content": json.dumps(jornada_ia, ensure_ascii=False)}],
+            extra_body=SEM_PENSAMENTO[SONNET],
         )
-        raw = (resp.content[0].text or "").strip()
+        raw = texto_da_resposta(resp)
         if raw.startswith("```"):
             raw = raw.strip("`")
             if raw[:4].lower() == "json":

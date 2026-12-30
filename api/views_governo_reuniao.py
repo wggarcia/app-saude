@@ -28,6 +28,7 @@ from .access_control import (
 )
 from .models import ReuniaoGoverno
 from .views_dashboard import _empresa_autenticada as _empresa_autenticada_base
+from .ia_resposta import SEM_PENSAMENTO, SONNET, texto_da_resposta
 
 logger = logging.getLogger(__name__)
 
@@ -310,9 +311,10 @@ Seja formal e objetivo. Use linguagem técnica administrativa adequada à gestã
 Formate com Markdown (negrito para títulos de seção, listas para encaminhamentos)."""
 
         response = client.messages.create(
-            model="claude-sonnet-5-5",
+            model=SONNET,
             max_tokens=2500,
             messages=[{"role": "user", "content": prompt}],
+            extra_body=SEM_PENSAMENTO[SONNET],
         )
         _u = getattr(response, "usage", None)
         if _u is not None:
@@ -321,7 +323,7 @@ Formate com Markdown (negrito para títulos de seção, listas para encaminhamen
                 "IA_USAGE ata_reuniao in=%s out=%s",
                 getattr(_u, "input_tokens", 0), getattr(_u, "output_tokens", 0),
             )
-        return response.content[0].text
+        return texto_da_resposta(response) or _ata_fallback(reuniao)
     except Exception as exc:
         logger.warning("Falha ao gerar ata por IA: %s", exc)
         return _ata_fallback(reuniao)

@@ -27,9 +27,10 @@ import time
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from api.ia_resposta import HAIKU, SEM_PENSAMENTO, texto_da_resposta
 from api.models import NoticiaEpidemiologica
 
-MODEL_ID = "claude-haiku-5-5"
+MODEL_ID = HAIKU
 # Volume real observado: 240-330 notícias/dia (picos de até ~1200 em dias
 # de alta cobertura GDELT). O cron roda 1x/dia — a cota precisa cobrir o
 # dia inteiro, senão o backlog de não-traduzidas cresce indefinidamente.
@@ -169,8 +170,8 @@ class Command(BaseCommand):
                 f"Análise IA concluída: {analisadas} processadas, {erros} erros."
             )
         )
-        # Custo estimado (Haiku 4.5: US$1/MTok entrada, US$5/MTok saída) — medição real
-        custo = self._tok_in / 1_000_000 * 1.0 + self._tok_out / 1_000_000 * 5.0
+        # Custo estimado (Haiku 5.5: US$0,10/MTok entrada, US$0,50/MTok saída) — medição real
+        custo = self._tok_in / 1_000_000 * 0.10 + self._tok_out / 1_000_000 * 0.50
         self.stdout.write(
             f"IA_USAGE analisar_noticias tokens_in={self._tok_in} tokens_out={self._tok_out} "
             f"custo_estimado_usd={custo:.4f}"
@@ -189,12 +190,13 @@ class Command(BaseCommand):
                 max_tokens=1024,
                 system=SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": user_msg}],
+                extra_body=SEM_PENSAMENTO[MODEL_ID],
             )
             _u = getattr(response, "usage", None)
             if _u is not None:
                 self._tok_in += getattr(_u, "input_tokens", 0) or 0
                 self._tok_out += getattr(_u, "output_tokens", 0) or 0
-            raw = response.content[0].text.strip()
+            raw = texto_da_resposta(response)
             # Remove blocos markdown se o modelo inserir
             if raw.startswith("```"):
                 raw = raw.split("```")[1]

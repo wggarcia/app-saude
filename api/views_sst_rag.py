@@ -30,6 +30,7 @@ from .models import (
     FuncionarioSST,
     TreinamentoNR,
 )
+from .ia_resposta import SEM_PENSAMENTO, SONNET, texto_da_resposta
 
 logger = logging.getLogger(__name__)
 
@@ -580,11 +581,12 @@ def assistente_sst(request):
 
         for _ in range(_MAX_TOOL_ROUNDS):
             response = client.messages.create(
-                model="claude-sonnet-5-5",
+                model=SONNET,
                 max_tokens=1024,
                 system=system,
                 tools=TOOLS,
                 messages=messages,
+                extra_body=SEM_PENSAMENTO[SONNET],
             )
             _u = getattr(response, "usage", None)
             if _u is not None:
@@ -598,10 +600,7 @@ def assistente_sst(request):
                 )
 
             if response.stop_reason == "end_turn":
-                texto = next(
-                    (b.text for b in response.content if hasattr(b, "text")),
-                    "Não foi possível gerar uma resposta.",
-                )
+                texto = texto_da_resposta(response) or "Não foi possível gerar uma resposta."
                 return JsonResponse({"resposta": texto, "grafico": grafico_anexado, "relatorio": relatorio_anexado})
 
             if response.stop_reason != "tool_use":

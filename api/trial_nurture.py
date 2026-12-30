@@ -22,6 +22,8 @@ import logging
 
 from django.conf import settings
 
+from .ia_resposta import HAIKU, SEM_PENSAMENTO, RespostaIAInvalidaError, texto_completo
+
 logger = logging.getLogger(__name__)
 
 # Dias de trial em que disparamos contato, e o "tema" de cada um.
@@ -132,12 +134,13 @@ Separe com exatamente:
         import anthropic
         client = anthropic.Anthropic(api_key=api_key)
         response = client.messages.create(
-            model="claude-haiku-5-5",
-            max_tokens=1200,
+            model=HAIKU,
+            max_tokens=2500,
             system=system,
             messages=[{"role": "user", "content": user_msg}],
+            extra_body=SEM_PENSAMENTO[HAIKU],
         )
-        raw = response.content[0].text
+        raw = texto_completo(response)
 
         assunto = _extract_section(raw, "---ASSUNTO---", "---CORPO_HTML---").strip()
         corpo_html = _extract_section(raw, "---CORPO_HTML---", "---CORPO_TEXTO---").strip()
@@ -146,7 +149,7 @@ Separe com exatamente:
         if not assunto:
             assunto = "Como está indo seu teste grátis no SoloCRT?"
         if not corpo_html:
-            corpo_html = f"<p>{corpo_texto or raw}</p>"
+            raise RespostaIAInvalidaError("resposta da IA sem a seção CORPO_HTML")
 
         return {"assunto": assunto, "corpo_html": corpo_html, "corpo_texto": corpo_texto}
 

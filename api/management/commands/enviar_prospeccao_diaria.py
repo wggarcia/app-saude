@@ -32,6 +32,10 @@ from api.models import EmailProspeccao, LeadProspeccao
 
 _BREVO_TETO_GRATIS = 300  # limite físico do plano grátis do Brevo
 
+# Falha seguida ao gerar é defeito do sistema, não do lead. Sem este limite, um
+# erro de código repetia 100 chamadas pagas por hora e nenhum e-mail saía.
+LIMITE_FALHAS_SEGUIDAS = 5
+
 
 def _cap_do_dia(teto_dia: int, rampa_auto: bool) -> int:
     """Teto de envios de HOJE. Com --rampa-auto, cresce conforme os dias desde
@@ -91,7 +95,7 @@ class Command(BaseCommand):
             self.stdout.write("Nenhum lead com status 'novo' na fila.")
             return
 
-        enviados = erros = 0
+        enviados = erros = falhas_seguidas = 0
         for lead in leads:
             try:
                 resultado = gerar_email(lead, numero_sequencia=1)
@@ -101,7 +105,12 @@ class Command(BaseCommand):
             except Exception as exc:
                 self.stdout.write(f"  ERRO ao gerar (lead={lead.id} {lead.email}): {exc}")
                 erros += 1
+                falhas_seguidas += 1
+                if falhas_seguidas >= LIMITE_FALHAS_SEGUIDAS:
+                    self.stdout.write(f"  {falhas_seguidas} falhas seguidas ao gerar — parando o lote.")
+                    break
                 continue
+            falhas_seguidas = 0
 
             email_obj = EmailProspeccao.objects.create(
                 lead=lead, numero_sequencia=1,

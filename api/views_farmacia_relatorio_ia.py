@@ -20,6 +20,7 @@ from django.views.decorators.csrf import csrf_exempt
 
 from .models import MedicamentoFarmacia, PDVVenda, PDVItemVenda
 from .access_control import api_requer_gerencia, api_requer_feature
+from .ia_resposta import SEM_PENSAMENTO, SONNET, texto_da_resposta
 
 logger = logging.getLogger(__name__)
 
@@ -101,13 +102,14 @@ def api_farmacia_relatorio_ia(request):
         )
 
         response = client.messages.create(
-            model="claude-sonnet-5-5",
+            model=SONNET,
             max_tokens=1024,
             system=system,
             messages=[{
                 "role": "user",
                 "content": f"Dados da farmácia (JSON):\n{json.dumps(dados, ensure_ascii=False)}",
             }],
+            extra_body=SEM_PENSAMENTO[SONNET],
         )
 
         _u = getattr(response, "usage", None)
@@ -118,7 +120,7 @@ def api_farmacia_relatorio_ia(request):
                 getattr(_u, "input_tokens", 0), getattr(_u, "output_tokens", 0),
             )
 
-        texto = next((b.text for b in response.content if hasattr(b, "text")), "")
+        texto = texto_da_resposta(response)
         if not texto:
             return JsonResponse({"erro": "Não foi possível gerar o relatório."}, status=502)
 
