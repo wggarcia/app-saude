@@ -45,6 +45,7 @@ function _t(msg, tipo) {
     .onb-ok{background:rgba(29,209,161,.12);color:#9ff5da;border-color:rgba(29,209,161,.32)}.onb-todo{background:rgba(255,180,84,.1);color:#ffd9a0;border-color:rgba(255,180,84,.28)}
     .controls{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-top:12px}
     .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .controls input{padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.06);color:#eef8ff;min-width:0}
     select,button{padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.06);color:#eef8ff}
     button{cursor:pointer;font-weight:800;background:linear-gradient(135deg,#ffb454,#ff8a3d);color:#221104}
     .ghost{background:rgba(255,255,255,.06);color:#eef8ff}
@@ -373,6 +374,12 @@ function _t(msg, tipo) {
       <input type="password" id="criarSenha" placeholder="Senha inicial" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(52,211,153,.3);background:rgba(5,46,22,.3);color:#eef8ff;margin-bottom:14px;font-size:.9rem;">
       <label style="display:block;margin-bottom:6px;color:#9cc4db;font-size:.85rem;">Pacote</label>
       <select id="criarPacoteSelect" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(52,211,153,.3);background:rgba(5,46,22,.3);color:#eef8ff;margin-bottom:14px;font-size:.9rem;"></select>
+      <div id="criarTerritorio" style="display:none;">
+        <label style="display:block;margin-bottom:6px;color:#9cc4db;font-size:.85rem;">Cidade (deixe vazio só para governo estadual)</label>
+        <input type="text" id="criarCidade" placeholder="São Paulo" maxlength="100" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(52,211,153,.3);background:rgba(5,46,22,.3);color:#eef8ff;margin-bottom:14px;font-size:.9rem;">
+        <label style="display:block;margin-bottom:6px;color:#9cc4db;font-size:.85rem;">UF</label>
+        <input type="text" id="criarUf" placeholder="SP" maxlength="2" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(52,211,153,.3);background:rgba(5,46,22,.3);color:#eef8ff;margin-bottom:14px;font-size:.9rem;">
+      </div>
       <div class="modal-actions">
         <button class="ghost" onclick="fecharModalCriarCliente()">Cancelar</button>
         <button style="background:linear-gradient(135deg,#10b981,#065f46);color:#fff;border:none;padding:10px 20px;border-radius:10px;cursor:pointer;font-weight:700;" onclick="confirmarCriarCliente()">Criar conta</button>
@@ -401,6 +408,10 @@ function _t(msg, tipo) {
     let usageChart = null;
     let packageChart = null;
     let cachedData = null;
+
+    function _attr(value) {
+      return String(value || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    }
 
     function money(value) {
       return Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -434,11 +445,23 @@ function _t(msg, tipo) {
       const plano = root.querySelector('[data-role="plano"]').value;
       const ativo = root.querySelector('[data-role="ativo"]').value === "true";
 
-      await fetch("/api/operacao-central/cliente/atualizar", {
+      const corpo = { empresa_id: empresaId, pacote_codigo: pacote, plano, ativo };
+      const cidade = root.querySelector('[data-role="cidade"]');
+      if (cidade) {
+        corpo.cidade = cidade.value.trim();
+        corpo.uf = root.querySelector('[data-role="uf"]').value.trim();
+      }
+
+      const res = await fetch("/api/operacao-central/cliente/atualizar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ empresa_id: empresaId, pacote_codigo: pacote, plano, ativo }),
+        body: JSON.stringify(corpo),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        _t(data.erro || "Não foi possível salvar o ajuste.", "err");
+        return;
+      }
 
       loadOwnerPanel();
     }
@@ -487,6 +510,7 @@ function _t(msg, tipo) {
 
     function atualizarPacotesCriarCliente() {
       const tipo = document.getElementById("criarTipoConta").value;
+      document.getElementById("criarTerritorio").style.display = tipo === "governo" ? "" : "none";
       const sel = document.getElementById("criarPacoteSelect");
       sel.innerHTML = Object.entries(pacoteOptions)
         .filter(([, p]) => (tipo === "governo" ? p.setor === "governo" : p.setor !== "governo"))
@@ -501,6 +525,8 @@ function _t(msg, tipo) {
       document.getElementById("criarNome").value = "";
       document.getElementById("criarEmail").value = "";
       document.getElementById("criarSenha").value = "";
+      document.getElementById("criarCidade").value = "";
+      document.getElementById("criarUf").value = "";
       document.getElementById("criarTipoConta").value = "empresa";
       atualizarPacotesCriarCliente();
       document.getElementById("modalCriarCliente").classList.add("open");
@@ -520,7 +546,11 @@ function _t(msg, tipo) {
       const res = await fetch("/api/operacao-central/cliente/criar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nome, email, senha, tipo_conta, pacote_codigo }),
+        body: JSON.stringify({
+          nome, email, senha, tipo_conta, pacote_codigo,
+          cidade: document.getElementById("criarCidade").value.trim(),
+          uf: document.getElementById("criarUf").value.trim(),
+        }),
       });
       const data = await res.json();
       if (data.status === "ok") {
@@ -828,6 +858,9 @@ function _t(msg, tipo) {
               <option value="true" ${cliente.ativo ? "selected" : ""}>Ativo</option>
               <option value="false" ${!cliente.ativo ? "selected" : ""}>Inativo</option>
             </select>
+            ${cliente.tipo_conta === "governo" ? `
+            <input data-role="cidade" maxlength="100" placeholder="Cidade (vazio = estado)" aria-label="Cidade da conta" value="${_attr(cliente.cidade)}">
+            <input data-role="uf" maxlength="2" placeholder="UF" aria-label="UF da conta" value="${_attr(cliente.uf)}">` : ""}
           </div>
           <div style="margin-top:10px;">
             <button onclick="atualizarCliente(${cliente.id}, this)">Salvar ajuste</button>

@@ -44,6 +44,11 @@
   <a class="nav-link{% if request.path == '/governo/laboratorio/' %} active{% endif %}" href="/governo/laboratorio/"><span>🧪</span> Laboratório</a>
   {% endif %}
 
+  {% if gov_ver_epidemiologia or gov_ver_atencao_clinica or gov_ver_laboratorio %}
+  <div class="nav-section">Confirmação de casos</div>
+  <a class="nav-link{% if request.path == '/governo/epidemiologia/confirmar-diagnostico/' %} active{% endif %}" href="/governo/epidemiologia/confirmar-diagnostico/"><span>✅</span> Confirmar Diagnóstico</a>
+  {% endif %}
+
   {% if gov_ver_epidemiologia or gov_ver_vigilancia_acs %}
   <div class="nav-section">Epidemiologia / Vigilância</div>
   <a class="nav-link{% if request.path == '/governo/sala-situacao/' %} active{% endif %}" href="/governo/sala-situacao/"><span>🚨</span> Sala de Situação</a>

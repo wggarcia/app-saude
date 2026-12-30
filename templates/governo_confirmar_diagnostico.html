@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+{% include "_favicon.html" %}
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Confirmar Diagnóstico — Envios do app</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#041018;--surface:#072030;--surface2:#0a2d45;--accent:#00c2ff;--accent2:#00e5b0;--danger:#ff4d6d;--warn:#ffb347;--ok:#00e5b0;--text:#e8f4ff;--muted:#7a9bb5;--radius:12px;--card:rgba(255,255,255,.04);--border:rgba(255,255,255,.07)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Manrope,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex}
+.sidebar{width:240px;min-height:100vh;height:100vh;overflow-y:auto;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:24px 0;flex-shrink:0;position:sticky;top:0}
+.logo{padding:0 20px 24px;font-size:18px;font-weight:800;color:var(--accent);border-bottom:1px solid var(--border);margin-bottom:12px}
+.nav-section{padding:8px 12px 4px;font-size:10px;font-weight:700;color:var(--muted);letter-spacing:1.2px;text-transform:uppercase}
+.nav-link{display:flex;align-items:center;gap:10px;padding:10px 20px;font-size:13px;font-weight:600;color:var(--muted);text-decoration:none;border-radius:8px;margin:2px 8px;transition:.15s}
+.nav-link:hover,.nav-link.active{background:rgba(0,194,255,.1);color:var(--accent)}
+.nav-link span{font-size:16px}
+.sidebar-footer{margin-top:auto;padding-top:12px;border-top:1px solid var(--border)}
+.nav-link-logout{background:rgba(255,77,109,.12);color:var(--danger);border:1px solid rgba(255,77,109,.35)}
+.nav-link-logout:hover{background:rgba(255,77,109,.2)}
+.main{flex:1;overflow:auto;padding:28px 32px;display:flex;flex-direction:column;gap:24px}
+.page-header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.page-title{font-size:22px;font-weight:800}
+.page-sub{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.5}
+.badge-gov{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(255,77,109,.12);color:var(--danger);border:1px solid rgba(255,77,109,.25);margin-top:6px}
+
+
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;max-width:720px}
+.card h2{font-size:15px;font-weight:700;margin-bottom:12px}
+label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px}
+input,select{width:100%;padding:12px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font:600 15px Manrope,sans-serif}
+.linha{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.linha>div{flex:1;min-width:200px}
+button{padding:12px 20px;border-radius:8px;border:0;background:var(--accent);color:#041018;font:700 14px Manrope,sans-serif;cursor:pointer}
+button.sec{background:transparent;color:var(--accent);border:1px solid var(--border)}
+button.perigo{background:transparent;color:var(--danger);border:1px solid rgba(255,77,109,.35)}
+.paginas{display:flex;gap:14px;align-items:center;font-size:13px;color:var(--muted)}
+#lista{display:flex;flex-direction:column;gap:14px}
+#lista:empty{display:none}
+label select{margin-top:6px}
+button:disabled{opacity:.5;cursor:default}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.msg{font-size:13px;line-height:1.5;margin-top:12px}
+.msg:empty{display:none}
+.msg.erro{color:var(--danger)}.msg.ok{color:var(--ok)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.chip{background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:5px 12px;font-size:13px}
+.aviso{border-color:rgba(255,179,71,.4);color:var(--warn);font-size:13px;line-height:1.5}
+[hidden]{display:none!important}
+@media(max-width:800px){body{flex-direction:column}.sidebar{width:100%;height:auto;min-height:0;max-height:220px;position:static}.main{padding:20px 16px}}
+</style>
+</head>
+<body>
+
+{% include "_governo_sidebar.html" %}
+
+<main class="main">
+  <div>
+    <h1 class="page-title">Confirmar Diagnóstico</h1>
+    <div class="page-sub">Registre o diagnóstico confirmado de quem enviou os sintomas pelo app da população.
+      {% if territorio %}Esta conta vê os envios de {% if territorio.cidade %}{{ request.empresa.cidade }}/{{ territorio.uf }}{% else %}todo o estado ({{ territorio.uf }}){% endif %}.{% endif %}</div>
+  </div>
+
+  {% if not territorio %}
+  <div class="card aviso" role="status">Esta conta ainda não tem cidade e estado definidos, por isso não vê envios do app. Peça ao suporte do SolusCRT para configurar.</div>
+  {% endif %}
+
+  {% if territorio %}
+  <div class="card aviso">Os envios são anônimos. Só confirme quando tiver certeza de que o relato é do paciente atendido: confira a data e todos os sintomas com ele.</div>
+
+  <section class="card">
+    <div class="linha">
+      <div>
+        <label for="situacao">Mostrar</label>
+        <select id="situacao">
+          <option value="pendentes">Sem confirmação</option>
+          <option value="confirmados">Confirmados</option>
+          <option value="todos">Todos</option>
+        </select>
+      </div>
+      <div>
+        <label for="dias">Período</label>
+        <select id="dias">
+          <option value="7">Últimos 7 dias</option>
+          <option value="30" selected>Últimos 30 dias</option>
+          <option value="90">Últimos 90 dias</option>
+          <option value="365">Último ano</option>
+        </select>
+      </div>
+    </div>
+    <div class="msg" id="msgLista" role="status"></div>
+  </section>
+
+  <div id="lista"></div>
+  <nav class="paginas" id="paginas" aria-label="Páginas" hidden>
+    <button type="button" class="sec" id="btnAnterior">Anterior</button>
+    <span id="paginaAtual"></span>
+    <button type="button" class="sec" id="btnProxima">Próxima</button>
+  </nav>
+
+  <template id="modeloEnvio">
+    <form class="card envio">
+      <h2></h2>
+      <div class="chips"></div>
+      <div class="linha">
+        <div>
+          <label>Diagnóstico confirmado
+            <select required>
+              <option value="">Escolha…</option>
+              {% for d in doencas %}<option value="{{ d }}">{{ d }}</option>{% endfor %}
+            </select>
+          </label>
+        </div>
+        <button type="submit">Confirmar</button>
+        <button type="button" class="perigo" hidden>Desfazer</button>
+      </div>
+      <div class="msg" role="status"></div>
+    </form>
+  </template>
+  {% endif %}
+
+  <div class="card">
+    <h2>Acerto do sistema nos casos confirmados</h2>
+    <div class="page-sub" id="calibracao">Carregando…</div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const csrf = () => (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || "";
+let pagina = 1;
+let pedido = 0;
+
+async function enviar(url, corpo) {
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-CSRFToken": csrf()},
+      body: JSON.stringify(corpo),
+    });
+    const d = await r.json().catch(() => ({}));
+    return r.ok ? d : {erro: d.erro || "Não foi possível concluir. Tente de novo."};
+  } catch (e) {
+    return {erro: "Sem conexão. Tente de novo."};
+  }
+}
+
+function mensagem(el, texto, tipo) {
+  el.className = "msg " + (tipo || "");
+  el.textContent = texto;
+}
+
+function montarEnvio(e) {
+  const form = $("modeloEnvio").content.firstElementChild.cloneNode(true);
+  const [select, salvarBtn, desfazerBtn, msg] = [
+    form.querySelector("select"), form.querySelector("[type=submit]"),
+    form.querySelector(".perigo"), form.querySelector(".msg")];
+  const dias = e.dias_sintomas != null ? `, com sintomas havia ${e.dias_sintomas} dia(s)` : "";
+  form.querySelector("h2").textContent = `${e.data}, ${e.cidade}${dias}`;
+  form.querySelector(".chips").replaceChildren(...e.sintomas.map((s) => {
+    const el = document.createElement("span");
+    el.className = "chip";
+    el.textContent = s;
+    return el;
+  }));
+  const estado = (doenca) => {
+    select.value = doenca || "";
+    salvarBtn.textContent = doenca ? "Corrigir" : "Confirmar";
+    desfazerBtn.hidden = !doenca;
+  };
+  estado(e.doenca_confirmada);
+  if (e.doenca_confirmada) mensagem(msg, `Confirmado como ${e.doenca_confirmada}.`, "ok");
+
+  async function salvar(doenca) {
+    salvarBtn.disabled = desfazerBtn.disabled = true;
+    const d = await enviar("/api/registro/desfecho", {registro_id: e.registro_id, doenca_confirmada: doenca});
+    salvarBtn.disabled = desfazerBtn.disabled = false;
+    if (d.erro) { mensagem(msg, d.erro, "erro"); return; }
+    estado(d.doenca_confirmada);
+    const motor = d.motor_disse ? ` O sistema tinha sugerido ${d.motor_disse}.` : "";
+    mensagem(msg, d.doenca_confirmada
+      ? `Diagnóstico registrado: ${d.doenca_confirmada}.${motor}` : "Confirmação desfeita.", "ok");
+    carregarCalibracao();
+  }
+  form.addEventListener("submit", (ev) => { ev.preventDefault(); salvar(select.value); });
+  desfazerBtn.addEventListener("click", () => salvar(""));
+  return form;
+}
+
+async function carregarLista(p) {
+  pagina = p;
+  const este = ++pedido;
+  mensagem($("msgLista"), "Carregando…");
+  let d;
+  try {
+    const q = new URLSearchParams({pagina, dias: $("dias").value, situacao: $("situacao").value});
+    const r = await fetch("/api/registro/desfecho/envios?" + q);
+    d = await r.json();
+  } catch (e) {
+    d = {erro: "Não foi possível carregar os envios. Tente de novo."};
+  }
+  if (este !== pedido) return;
+  $("lista").replaceChildren(...(d.envios || []).map(montarEnvio));
+  $("paginas").hidden = !(d.paginas > 1);
+  if (d.erro) { mensagem($("msgLista"), d.erro, "erro"); return; }
+  mensagem($("msgLista"), d.total ? `${d.total} envio(s).` : "Nenhum envio neste filtro.");
+  $("paginaAtual").textContent = `Página ${d.pagina} de ${d.paginas}`;
+  $("btnAnterior").disabled = d.pagina <= 1;
+  $("btnProxima").disabled = d.pagina >= d.paginas;
+}
+
+if ($("lista")) {
+  $("situacao").addEventListener("change", () => carregarLista(1));
+  $("dias").addEventListener("change", () => carregarLista(1));
+  $("btnAnterior").addEventListener("click", () => carregarLista(pagina - 1));
+  $("btnProxima").addEventListener("click", () => carregarLista(pagina + 1));
+  carregarLista(1);
+}
+
+async function carregarCalibracao() {
+  try {
+    const r = await fetch("/api/classificador/calibracao");
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    $("calibracao").textContent = d.total_confirmados
+      ? `${d.acertos} de ${d.total_confirmados} casos confirmados bateram com a primeira hipótese do sistema (${String(d.acuracia).replace(".", ",")}%).`
+      : "Ainda não há casos confirmados.";
+  } catch (e) {
+    $("calibracao").textContent = "Não foi possível carregar agora.";
+  }
+}
+carregarCalibracao();
+</script>
+</body>
+</html>

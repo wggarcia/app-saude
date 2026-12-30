@@ -206,8 +206,12 @@ def api_ia_calibracao(request):
             "erro": "Relatório de calibração disponível para setores governo, hospital e plano_saude"
         }, status=403)
 
-    qs = RegistroSintoma.objects.filter(empresa=empresa)
-    resultado = relatorio_calibracao(qs)
+    if setor == "governo":
+        # Os casos confirmados pelo governo são envios do app, no tenant público.
+        from .services.desfecho import calibracao_da_conta
+        resultado = calibracao_da_conta(empresa)
+    else:
+        resultado = relatorio_calibracao(RegistroSintoma.objects.filter(empresa=empresa))
     resultado["setor"] = setor
     return JsonResponse(resultado)
 

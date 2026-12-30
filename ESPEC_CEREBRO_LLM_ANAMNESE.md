@@ -121,7 +121,7 @@ Sem isso, o cérebro raciocina sobre dado furado.
 | 1 — cérebro LLM | **pronta** | `anamnese_ia` rodando no worker; 6 registros com hipótese em produção |
 | 2 — prior vivo | **pronta** | 240 fatores em 17 doenças, cron mensal; comparação sazonal contra as mesmas semanas do ano anterior |
 | 3 — fundamentação ampla | **mecanismo pronto, conteúdo pendente** | catálogo 26→30; panorama alcança as 30 pelo diferencial gravado (100% dos 2.167 registros); `api/protocolos_ms.py` injeta o critério oficial do MS no prompt para as 3 hipóteses do topo. **3 de 30 doenças com fonte verificada** — o Guia de Vigilância não abriu em nenhuma das 4 tentativas; o resto se transcreve na revisão clínica |
-| 4 — ciclo de aprendizado | **pronta** | `POST /api/registro/desfecho` grava `doenca_confirmada`; `GET /api/classificador/calibracao` devolve acurácia. Antes: 0 de 2.167 registros tinham desfecho e a calibração devolvia `sem_dados` para sempre |
+| 4 — ciclo de aprendizado | **código pronto, falta uso** | A versão anterior não alcançava os envios do app (gravados no tenant público) e não tinha tela. Agora a equipe lista os envios da própria cidade (ou do estado, em conta estadual) e confirma em `/governo/epidemiologia/confirmar-diagnostico/`; regra de acesso em `api/services/desfecho.py`. Depende de definir cidade/UF da conta no console. O envio é anônimo: o vínculo com o paciente é feito pela equipe, por data e sintomas, e pode errar |
 | 5 — voz | não iniciada | marcada como opcional na própria especificação |
 
 **O que a Fase 4 destrava:** era a única fase capaz de responder se o sistema
