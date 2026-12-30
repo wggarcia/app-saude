@@ -912,7 +912,8 @@ def build_owner_saude_sistema(dono=None):
             from .rls import tenant_temporario
             with tenant_temporario(emp_pub.id):
                 ultimo = (
-                    RegistroSintoma.objects.filter(empresa=emp_pub)
+                    RegistroSintoma.objects.exclude(q_registro_sintoma_sintetico())
+                    .filter(empresa=emp_pub)
                     .order_by("-data_registro").values_list("data_registro", flat=True).first()
                 )
             if ultimo:

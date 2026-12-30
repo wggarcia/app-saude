@@ -1693,7 +1693,16 @@ def panorama_demonstracao(request):
     if empresa.tipo_conta != Empresa.TIPO_GOVERNO:
         return JsonResponse({"erro": "acesso restrito ao governo"}, status=403)
 
-    response = JsonResponse(build_panorama_payload(incluir_simulacao=True))
+    payload = build_panorama_payload(incluir_simulacao=True)
+    # Sem isto a tela não distingue "demonstração vazia" de "só casos reais":
+    # a simulação sai da janela de 30 dias e o mapa volta ao normal em silêncio.
+    payload["casos_simulados_30d"] = _scope_public_population_queryset(
+        RegistroSintoma.objects.filter(
+            q_registro_sintoma_sintetico(),
+            data_registro__gte=timezone.now() - timedelta(days=30),
+        )
+    ).count()
+    response = JsonResponse(payload)
     # no-store em todos os níveis: nem Cloudflare, nem navegador, nem proxy.
     response["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
     response["Pragma"] = "no-cache"

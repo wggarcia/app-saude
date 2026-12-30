@@ -3359,7 +3359,12 @@ def app_radar_local(request):
         if sintoma_dominante_key and sintomas.get(sintoma_dominante_key, 0) > 0
         else "Sem dados"
     )
-    doencas_provaveis = _build_disease_probabilities(sintomas, total_ativos)
+    # Sem nenhum sintoma registrado, o cálculo devolve só os pesos de base e a
+    # primeira doença da lista (COVID-19) sairia como "dominante" sem caso algum.
+    doencas_provaveis = (
+        _build_disease_probabilities(sintomas, total_ativos)
+        if any(sintomas.values()) else []
+    )
     doenca_dominante = doencas_provaveis[0]["name"] if doencas_provaveis else None
 
     response = JsonResponse({

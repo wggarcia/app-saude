@@ -43,6 +43,10 @@ from django.utils import timezone
 
 MARCA = "simulacao-mpox-covid"
 
+# Peso de cada hora do dia (0h a 23h), no fuso local: concentra no período acordado.
+PESO_HORA = [1, 1, 1, 1, 1, 2, 4, 7, 9, 10, 10, 9,
+             8, 9, 10, 10, 9, 8, 7, 6, 5, 4, 3, 2]
+
 # Bairros por município, com coordenada aproximada do bairro.
 # Aproximada de propósito: é simulação, e a precisão de rua não acrescenta
 # nada ao mapa de bairro. O jitter abaixo espalha os casos dentro do bairro.
@@ -204,6 +208,51 @@ def _perfil_mpox(rnd):
     return d
 
 
+def sortear_caso(rnd, alvo, uf, cidade):
+    """Sintomas de um caso que o motor classifica como `alvo`.
+
+    Amostragem com rejeição: sorteia um perfil, pergunta ao motor, e só aceita
+    quando ele concorda com a doença pretendida.
+
+    É mais honesto que calibrar probabilidade no olho até o número subir. Tentei
+    isso antes e empacou em 82%: o perfil e o motor discordavam, e eu ia ficar
+    movendo pesos até parecer certo. Aqui quem decide é o motor, com as mesmas
+    regras que atendem o cidadão.
+
+    O viés que isto introduz está declarado: o conjunto aceito é "perfis que o
+    motor chama de Mpox/COVID", e não uma amostra qualquer de quem tem a doença.
+    Para encher mapa de demonstração serve; para estudar epidemiologia, não.
+    """
+    from api.views import classificar_padrao_completo
+
+    gerar = _perfil_mpox if alvo == "Mpox" else _perfil_covid
+    for _tentativa in range(40):
+        dados = gerar(rnd)
+        grupo, classificacao, diferencial = classificar_padrao_completo(
+            {**dados, "estado": uf, "cidade": cidade}, setor="governo")
+        saiu = diferencial[0]["doenca"] if diferencial else "—"
+        if saiu == alvo:
+            break
+    return dados, grupo, classificacao, diferencial, saiu
+
+
+def sortear_data(rnd, agora, dias):
+    """Curva crescente nos últimos `dias`, no horário acordado e nunca no futuro.
+
+    Tudo numa hora só foi o que denunciou a carga antiga.
+    """
+    dia = rnd.choices(range(dias), weights=[(i + 1) ** 1.5 for i in range(dias)])[0]
+    quando = agora - timedelta(days=dias - 1 - dia)
+    # Hoje só vale até agora: caso com horário futuro denuncia a simulação e
+    # distorce as contagens das últimas 24 h.
+    horas = agora.hour + 1 if quando.date() == agora.date() else 24
+    hora = rnd.choices(range(horas), weights=PESO_HORA[:horas])[0]
+    quando = quando.replace(hour=hora, minute=rnd.randrange(60), second=rnd.randrange(60))
+    if quando > agora:  # só acontece na hora corrente
+        quando = quando.replace(minute=rnd.randrange(agora.minute + 1), second=0)
+    return quando
+
+
 class Command(BaseCommand):
     help = "Gera casos simulados de Mpox e COVID-19 na Região Metropolitana do Rio."
 
@@ -220,7 +269,6 @@ class Command(BaseCommand):
     def handle(self, *args, **o):
         from django.db import transaction
         from api.models import Empresa, RegistroSintoma
-        from api.views import classificar_padrao_completo
 
         rnd = random.Random(o["semente"])
         total, n_mpox, dias = o["total"], o["mpox"], o["dias"]
@@ -241,7 +289,9 @@ class Command(BaseCommand):
                 "MODO SIMULAÇÃO — nada será gravado (use --aplicar).\n"))
 
         marca = "%s-%s" % (MARCA, timezone.localtime().strftime("%Y%m%d"))
-        agora = timezone.now()
+        # Hora LOCAL: os pesos por horário abaixo descrevem o dia de quem envia.
+        # Em UTC, o pico das 9h às 16h caía entre 6h e 13h de Brasília.
+        agora = timezone.localtime()
         alvos = ["Mpox"] * n_mpox + ["COVID-19"] * n_covid
         rnd.shuffle(alvos)
 
@@ -264,40 +314,11 @@ class Command(BaseCommand):
             lat = round(blat + rnd.uniform(-0.009, 0.009), 6)
             lon = round(blon + rnd.uniform(-0.009, 0.009), 6)
 
-            # Amostragem com rejeição: sorteia um perfil, pergunta ao motor,
-            # e só aceita quando ele concorda com a doença pretendida.
-            #
-            # É mais honesto que calibrar probabilidade no olho até o número
-            # subir. Tentei isso antes e empacou em 82%: o perfil e o motor
-            # discordavam, e eu ia ficar movendo pesos até parecer certo. Aqui
-            # quem decide é o motor, com as mesmas regras que atendem o cidadão.
-            #
-            # O viés que isto introduz está declarado: o conjunto aceito é
-            # "perfis que o motor chama de Mpox/COVID", e não uma amostra
-            # qualquer de quem tem a doença. Para encher mapa de demonstração
-            # serve; para estudar epidemiologia, não.
-            gerar = _perfil_mpox if alvo == "Mpox" else _perfil_covid
-            for _tentativa in range(40):
-                dados = gerar(rnd)
-                dados_cls = {**dados, "estado": info["uf"], "cidade": cidade}
-                grupo, classificacao, diferencial = classificar_padrao_completo(
-                    dados_cls, setor="governo")
-                saiu = (diferencial[0]["doenca"] if diferencial else "—")
-                if saiu == alvo:
-                    break
+            dados, grupo, classificacao, diferencial, saiu = sortear_caso(
+                rnd, alvo, info["uf"], cidade)
             resultados.append((alvo, saiu))
 
-            # Distribuição no tempo: curva crescente, mais denso nos dias
-            # recentes, e horário concentrado no período acordado. Tudo numa
-            # hora só foi o que denunciou a carga anterior.
-            peso_dia = [(i + 1) ** 1.5 for i in range(dias)]
-            dia = rnd.choices(range(dias), weights=peso_dia)[0]
-            hora = rnd.choices(range(24),
-                               weights=[1, 1, 1, 1, 1, 2, 4, 7, 9, 10, 10, 9,
-                                        8, 9, 10, 10, 9, 8, 7, 6, 5, 4, 3, 2])[0]
-            quando = agora - timedelta(days=dias - 1 - dia)
-            quando = quando.replace(hour=hora, minute=rnd.randrange(60),
-                                    second=rnd.randrange(60))
+            quando = sortear_data(rnd, agora, dias)
 
             datas.append(quando)
             registros.append(RegistroSintoma(

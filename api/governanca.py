@@ -7,6 +7,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 
 from .models import AuditoriaInstitucional, FonteOficialAgregado, RegistroSintoma
+from .services.public_integrity import q_registro_sintoma_sintetico
 
 
 DADOLOGIA_CAMADAS = [
@@ -89,8 +90,10 @@ def api_metodologia_epidemiologica(request):
 
 def api_matriz_decisao(request):
     agora = timezone.now()
-    atual = RegistroSintoma.objects.filter(data_registro__gte=agora - timedelta(days=7))
-    anterior = RegistroSintoma.objects.filter(
+    # Caso simulado não pode virar recomendação de "ativar sala de situação".
+    reais = RegistroSintoma.objects.exclude(q_registro_sintoma_sintetico())
+    atual = reais.filter(data_registro__gte=agora - timedelta(days=7))
+    anterior = reais.filter(
         data_registro__gte=agora - timedelta(days=14),
         data_registro__lt=agora - timedelta(days=7),
     )

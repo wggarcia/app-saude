@@ -9,6 +9,7 @@ from datetime import timedelta
 import json
 from .models import RegistroSintoma, DispositivoAutorizado, EmpresaUsuario, FinanceiroEventoSaaS, DonoAuditoriaAcao, AlertaGovernamental, DonoSaaS
 from .inteligencia import nivel_risco
+from .services.public_integrity import q_registro_sintoma_sintetico
 from .models import Empresa
 from .planos import PACOTES_SAAS, detalhes_pacote, normalizar_ciclo, normalizar_codigo_pacote, pacote_padrao, pacote_governo_padrao
 from .push_service import enviar_alerta_governamental, push_disponivel
@@ -52,7 +53,7 @@ import csv
 
 # API (JSON)
 def dados_dashboard(request):
-    total = RegistroSintoma.objects.count()
+    total = RegistroSintoma.objects.exclude(q_registro_sintoma_sintetico()).count()
 
     return JsonResponse({
         "total_casos": total,
@@ -319,7 +320,7 @@ def dashboard(request):
 
 def global_paises(request):
 
-    dados = RegistroSintoma.objects.values("pais")\
+    dados = RegistroSintoma.objects.exclude(q_registro_sintoma_sintetico()).values("pais")\
         .annotate(total=Count("id"))\
         .order_by("-total")
 
