@@ -213,7 +213,7 @@ class _TelaMapaState extends State<TelaMapa> with WidgetsBindingObserver {
         cidade: localPreferido['cidade']?.toString(),
         estado: localPreferido['estado']?.toString(),
         bairro: localPreferido['bairro']?.toString(),
-      );
+      ).catchError((_) => <dynamic>[]);
       List<dynamic> mapa;
       List<dynamic> alertas;
       try {

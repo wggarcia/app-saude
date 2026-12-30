@@ -36,6 +36,9 @@ class AlertaInboxService {
   static Future<List<Map<String, dynamic>>> loadInbox() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      // O push recebido com o app fechado é gravado por outro isolate; sem
+      // reler do disco, ele não aparece até reiniciar o app.
+      await prefs.reload();
       final raw = prefs.getString(_inboxKey);
       if (raw == null || raw.isEmpty) {
         return _memoryInbox;
@@ -94,6 +97,7 @@ class AlertaInboxService {
 
   static Future<void> syncAlerts(List<dynamic> alertas) async {
     final inbox = await loadInbox();
+    final removidos = await _loadRemovidos();
 
     // IDs atualmente ativos no servidor (alertas publicados e não revogados).
     final activeIds = alertas
@@ -114,6 +118,7 @@ class AlertaInboxService {
         unread: false,
       );
       final key = alerta['inbox_key'].toString();
+      if (removidos.contains(key)) continue;
       final existing = byKey[key];
       byKey[key] = {
         ...?existing,
@@ -155,11 +160,13 @@ class AlertaInboxService {
       await _saveSeen(updated);
 
       final inbox = await loadInbox();
+      final removidos = await _loadRemovidos();
       final byKey = <String, Map<String, dynamic>>{
         for (final item in inbox)
           _alertKey(item): Map<String, dynamic>.from(item),
       };
       for (final item in newAlerts) {
+        if (removidos.contains(_alertKey(item))) continue;
         final alerta = _normalizeAlert(item, unread: true);
         byKey[alerta['inbox_key'].toString()] = alerta;
       }
@@ -269,10 +276,37 @@ class AlertaInboxService {
     } catch (_) {}
   }
 
+  // ── Alertas removidos pela pessoa na aba Alertas ──────────────────────────
+  // O servidor continua devolvendo o alerta enquanto ele estiver ativo; sem esta
+  // lista, a sincronização seguinte traria de volta o que a pessoa removeu.
+
+  static const _removidosKey = 'soluscrt_inbox_removidos_v1';
+  static const _maxRemovidos = 500;
+
+  static Future<Set<String>> _loadRemovidos() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return (prefs.getStringList(_removidosKey) ?? const <String>[]).toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<void> _marcarRemovidos(Iterable<String> chaves) async {
+    try {
+      final todos = [...{...await _loadRemovidos(), ...chaves}];
+      final inicio =
+          todos.length > _maxRemovidos ? todos.length - _maxRemovidos : 0;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_removidosKey, todos.sublist(inicio));
+    } catch (_) {}
+  }
+
   /// Remove um alerta individual da inbox local.
   static Future<void> dismissAlert(Map<String, dynamic> alerta) async {
     final inbox = await loadInbox();
     final target = _alertKey(alerta);
+    await _marcarRemovidos([target]);
     final updated =
         inbox.where((item) => _alertKey(item) != target).toList();
     await _saveInbox(updated);
@@ -280,6 +314,7 @@ class AlertaInboxService {
 
   /// Remove todos os alertas da inbox local.
   static Future<void> clearInbox() async {
+    await _marcarRemovidos((await loadInbox()).map(_alertKey));
     await _saveInbox([]);
   }
 }
