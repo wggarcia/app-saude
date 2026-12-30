@@ -575,6 +575,8 @@ def build_owner_resumo_payload(dono):
             "nome": empresa.nome,
             "email": empresa.email,
             "tipo_conta": empresa.tipo_conta,
+            "cidade": empresa.cidade,
+            "uf": empresa.uf,
             "segmento": segmento,
             "ativo": empresa.ativo,
             "pacote_codigo": pacote_codigo_normalizado,
