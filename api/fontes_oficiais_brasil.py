@@ -12,6 +12,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 
 from .models import FonteOficialAgregado, FonteOficialExecucao, RegistroSintoma
+from .services.public_integrity import q_registro_sintoma_sintetico
 from .utils_cidades import carregar_base
 
 logger = logging.getLogger(__name__)
@@ -371,7 +372,7 @@ def _safe_rate(value, population):
 
 
 def _municipios_por_sinal(limit=8):
-    recentes = RegistroSintoma.objects.filter(
+    recentes = RegistroSintoma.objects.exclude(q_registro_sintoma_sintetico()).filter(
         data_registro__gte=timezone.now() - timezone.timedelta(days=14),
     )
     rows = (

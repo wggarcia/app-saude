@@ -1,7 +1,8 @@
 """Simulação de casos: horário plausível e nenhum efeito sobre indicador real."""
 import json
+import random
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 from io import StringIO
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -13,7 +14,10 @@ from django.test import RequestFactory, TestCase
 from django.utils import timezone
 
 from api import epidemiologia
+from api.fontes_oficiais_brasil import _municipios_por_sinal
 from api.governanca import api_matriz_decisao
+from api.inteligencia import casos_ultimas_24h
+from api.management.commands.simular_casos_brasil import repartir_casos
 from api.models import Empresa, RegistroSintoma
 from api.test_public_integrity import _OwnerSharesDefaultMixin
 from api.views import _empresa_app_publico
@@ -141,3 +145,69 @@ class SimulacaoEstandeTests(_OwnerSharesDefaultMixin, TestCase):
                 with self.assertRaises((KeyboardInterrupt, SystemExit)):
                     self._rodar()
             self.assertEqual(RegistroSintoma.objects.count(), 1)
+
+
+class SimulacaoBrasilTests(_OwnerSharesDefaultMixin, TestCase):
+    databases = {"default", "owner"}
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        epidemiologia.clear_panorama_cache()
+        self.empresa = _empresa_app_publico()
+        self.real = RegistroSintoma.objects.create(
+            empresa=self.empresa, febre=True, cidade="Niterói", estado="Rio de Janeiro",
+            bairro="Icaraí", latitude=-22.9, longitude=-43.1)
+
+    def _rodar(self, **opcoes):
+        saida = StringIO()
+        opcoes = {"total": 160, "rj": 100, "mpox": 60, "aplicar": True, "semente": 1, **opcoes}
+        call_command("simular_casos_brasil", stdout=saida, **opcoes)
+        return saida.getvalue()
+
+    def _simulados(self):
+        return RegistroSintoma.objects.filter(fonte_referencia__startswith="simulacao-brasil-")
+
+    def test_divisao_padrao_cobre_todo_o_rj_e_todos_os_estados(self):
+        casos = repartir_casos(random.Random(1), 5000, 1000)
+        rj = [m for m in casos if m["codigo_uf"] == 33]
+        self.assertEqual((len(casos), len(rj)), (5000, 1000))
+        self.assertEqual(len({m["codigo_ibge"] for m in rj}), 92)
+        self.assertEqual(len({m["codigo_uf"] for m in casos}), 27)
+
+    def test_sem_aplicar_nao_grava(self):
+        self._rodar(aplicar=False)
+        self.assertEqual(self._simulados().count(), 0)
+
+    def test_nova_rodada_substitui_a_anterior_e_preserva_o_real(self):
+        self._rodar()
+        antigos = set(self._simulados().values_list("pk", flat=True))
+        self._rodar()
+        self.assertEqual(self._simulados().count(), 160)
+        self.assertFalse(antigos & set(self._simulados().values_list("pk", flat=True)))
+        self.assertTrue(RegistroSintoma.objects.filter(pk=self.real.pk).exists())
+        datas = self._simulados().values_list("data_registro", flat=True)
+        self.assertLessEqual(max(datas), timezone.now())
+        self.assertGreater(len({d.date() for d in datas}), 3)
+
+        self._rodar(limpar=True)
+        self.assertEqual(list(RegistroSintoma.objects.values_list("pk", flat=True)), [self.real.pk])
+
+    def test_so_repete_depois_do_prazo(self):
+        self._rodar(a_cada=20)
+        hoje = timezone.localdate()
+        self._simulados().update(
+            fonte_referencia=f"simulacao-brasil-{hoje - timedelta(days=19):%Y%m%d}")
+        self.assertIn("Próxima em 1 dias", self._rodar(a_cada=20))
+        self._simulados().update(
+            fonte_referencia=f"simulacao-brasil-{hoje - timedelta(days=20):%Y%m%d}")
+        self.assertIn("160 casos gravados; 160", self._rodar(a_cada=20))
+
+    def test_nao_aparece_no_app_nem_nos_indicadores_reais(self):
+        self._rodar()
+        resumo = self.client.get("/api/public/resumo").json()["resumo"]
+        self.assertEqual(resumo["registros_30d"], 1)
+        publico = self.client.get("/api/epidemiologia").json()
+        self.assertEqual(publico["overview"]["raw_total_cases"], 1)
+        self.assertEqual(casos_ultimas_24h(), 1)
+        self.assertEqual([m["total"] for m in _municipios_por_sinal() if m["total"]], [1])
