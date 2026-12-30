@@ -4,18 +4,24 @@ Comprehensive smoke-test for all 5 demo segments.
 Tests every major endpoint per segment, seeds, then re-tests.
 """
 import json
+import os
 import sys
 import urllib.request
 import urllib.error
 
 BASE = "http://localhost:8099"
 
+# A mesma senha usada pelo demo_setup no ambiente testado.
+SENHA_DEMO = os.environ.get("SOLUSCRT_DEMO_SENHA", "")
+if not SENHA_DEMO:
+    sys.exit("Defina SOLUSCRT_DEMO_SENHA antes de rodar.")
+
 ACCOUNTS = [
-    {"label": "SST/Empresa",    "email": "demo.sst@solocrt.com",      "senha": "Demo@SST2026"},
-    {"label": "Farmácia",       "email": "demo.farmacia@solocrt.com",  "senha": "Demo@Farm2026"},
-    {"label": "Hospital",       "email": "demo.hospital@solocrt.com",  "senha": "Demo@Hosp2026"},
-    {"label": "Governo",        "email": "demo.governo@solocrt.com",   "senha": "Demo@Gov2026"},
-    {"label": "Plano de Saúde", "email": "demo.plano@solocrt.com",     "senha": "Demo@Plano2026"},
+    {"label": "SST/Empresa",    "email": "demo.sst@solocrt.com",      "senha": SENHA_DEMO},
+    {"label": "Farmácia",       "email": "demo.farmacia@solocrt.com",  "senha": SENHA_DEMO},
+    {"label": "Hospital",       "email": "demo.hospital@solocrt.com",  "senha": SENHA_DEMO},
+    {"label": "Governo",        "email": "demo.governo@solocrt.com",   "senha": SENHA_DEMO},
+    {"label": "Plano de Saúde", "email": "demo.plano@solocrt.com",     "senha": SENHA_DEMO},
 ]
 
 COMMON = [

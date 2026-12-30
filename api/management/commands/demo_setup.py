@@ -6,29 +6,36 @@ Uso:
   python manage.py demo_setup --apply   # aplica todas as mudanças
 
 Ambientes criados:
-  1. SST          — demo.sst@solocrt.com        / Demo@SST2026
-  2. Farmácia     — demo.farmacia@solocrt.com   / Demo@Farm2026
-  3. Hospital     — demo.hospital@solocrt.com   / Demo@Hosp2026
-  4. Governo      — demo.governo@solocrt.com    / Demo@Gov2026
-  5. Plano Saúde  — demo.plano@solocrt.com      / Demo@Plano2026
+  1. SST          — demo.sst@solocrt.com
+  2. Farmácia     — demo.farmacia@solocrt.com
+  3. Hospital     — demo.hospital@solocrt.com
+  4. Governo      — demo.governo@solocrt.com
+  5. Plano Saúde  — demo.plano@solocrt.com
 
 APP do trabalhador (SST):
-  Funcionário Luiz Oliveira — luiz@app.local / Luiz@2026
+  Funcionário Luiz Oliveira — luiz@app.local
+
+Senhas (nunca no código):
+  SOLUSCRT_DEMO_SENHA      — contas web de demonstração e seus sub-usuários
+  SOLUSCRT_DEMO_APP_SENHA  — trabalhadores do app (Luiz e Carlos)
+Sem a variável, conta nova nasce com senha inutilizável e conta existente fica
+como está. Para trocar a senha de contas existentes: manage.py trocar_senha.
 """
 
 import datetime
-from django.contrib.auth.hashers import make_password
 from django.core.management.base import BaseCommand, CommandError
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from api.services.credenciais import (
+    ENV_SENHA_DEMO,
+    ENV_SENHA_DEMO_APP,
+    hash_senha_do_ambiente,
+    senha_do_ambiente,
+)
 
-DEMO_SENHA_ADMIN = "Demo@SST2026"   # SST
-DEMO_SENHA_FARM  = "Demo@Farm2026"
-DEMO_SENHA_HOSP  = "Demo@Hosp2026"
-DEMO_SENHA_GOV   = "Demo@Gov2026"
-DEMO_SENHA_PLANO = "Demo@Plano2026"
+
 DEMO_SST_PACOTE   = "empresa_nacional_1000"
 
 HOJE = datetime.date.today()
@@ -117,21 +124,21 @@ class Command(BaseCommand):
         self.out(f"  • {CredencialAppFuncionario.objects.count()} credenciais app")
         self.out("")
         self.out("O que será CRIADO:")
-        self.out("  1. Demo SST            — demo.sst@solocrt.com / Demo@SST2026")
+        self.out("  1. Demo SST            — demo.sst@solocrt.com")
         self.out("     └─ Usuário admin:     ti@demo-sst.com")
         self.out("     └─ 12 funcionários SST | 35 EPIs c/ CAs válidos | 7 riscos PGR")
         self.out("     └─ 6 pedidos de exame | CIPA ativa | 3 clínicas credenciadas")
         self.out("     └─ Documentos: PGR, PCMSO, LTCAT, PPP, Laudo Insalubridade")
         self.out("     └─ Postos de trabalho + EPCs | Treinamentos NR | Afastamentos")
-        self.out("     └─ APP trabalhador: Luiz Oliveira luiz@app.local / Luiz@2026")
-        self.out("     └─ APP trabalhador: Carlos Lima   carlos@app.local / Carlos@2026")
-        self.out("  2. Demo Farmácia       — demo.farmacia@solocrt.com / Demo@Farm2026")
+        self.out("     └─ APP trabalhador: Luiz Oliveira luiz@app.local")
+        self.out("     └─ APP trabalhador: Carlos Lima   carlos@app.local")
+        self.out("  2. Demo Farmácia       — demo.farmacia@solocrt.com")
         self.out("     └─ Usuário admin:     ti@demo-farmacia.com")
-        self.out("  3. Demo Hospital       — demo.hospital@solocrt.com / Demo@Hosp2026")
+        self.out("  3. Demo Hospital       — demo.hospital@solocrt.com")
         self.out("     └─ Usuário admin:     ti@demo-hospital.com")
-        self.out("  4. Demo Governo        — demo.governo@solocrt.com / Demo@Gov2026")
+        self.out("  4. Demo Governo        — demo.governo@solocrt.com")
         self.out("     └─ Usuário admin:     ti@demo-governo.com")
-        self.out("  5. Demo Plano de Saúde — demo.plano@solocrt.com / Demo@Plano2026")
+        self.out("  5. Demo Plano de Saúde — demo.plano@solocrt.com")
         self.out("     └─ Usuário admin:     ti@demo-plano.com")
         self.out("")
         self.out("Execute com --apply para confirmar.", self.style.WARNING)
@@ -177,6 +184,7 @@ class Command(BaseCommand):
     # ─────────────────────────────────────────────────────────────────────────
     def _criar_demos(self):
         self.out("\n► Criando ambientes demo...", self.style.MIGRATE_HEADING)
+        self._avisa_senhas_ausentes()
         e_sst    = self._criar_empresa_sst()
         e_farm   = self._criar_empresa_farmacia()
         e_hosp   = self._criar_empresa_hospital()
@@ -189,7 +197,7 @@ class Command(BaseCommand):
         self._criar_dados_governo(e_gov)
         self._criar_dados_plano(e_plano)
 
-        self._recria_dono_saas()
+        self._avisa_dono_saas()
 
         self.out("\n" + "="*60, self.style.SUCCESS)
         self.out("  ✅ Demo setup concluído!", self.style.SUCCESS)
@@ -202,6 +210,8 @@ class Command(BaseCommand):
     def _upsert_demos(self):
         """Cria cada conta demo apenas se o e-mail ainda não existir no banco."""
         from api.models import Empresa
+
+        self._avisa_senhas_ausentes()
 
         demos = [
             ("demo.sst@solocrt.com",     self._criar_empresa_sst,     self._criar_dados_sst),
@@ -248,7 +258,7 @@ class Command(BaseCommand):
         # vazias na revisão da App Store (Guideline 2.3.3 — screenshots).
         self._garantir_dados_app_demo()
 
-        self._recria_dono_saas()
+        self._avisa_dono_saas()
 
         self.out(f"\n  {criados} conta(s) demo criada(s). ✅\n", self.style.SUCCESS)
 
@@ -256,11 +266,11 @@ class Command(BaseCommand):
     # CREDENCIAIS DO APP DO TRABALHADOR — idempotente, seguro em produção
     # ─────────────────────────────────────────────────────────────────────────
     def _garantir_credenciais_app(self):
-        """Garante que luiz@app.local e carlos@app.local existam e tenham a
-        senha conhecida, vinculados a funcionários da empresa demo SST.
+        """Garante que luiz@app.local e carlos@app.local existam e tenham
+        senha configurada, vinculados a funcionários da empresa demo SST.
 
-        Idempotente: cria o que faltar e reseta a senha das credenciais para o
-        valor publicado (necessário para a revisão da App Store / Play Store).
+        Idempotente: cria o que faltar e aplica SOLUSCRT_DEMO_APP_SENHA quando
+        definida (é a senha informada à App Store / Play Store).
         """
         from api.models import Empresa, FuncionarioSST, CredencialAppFuncionario
 
@@ -269,15 +279,15 @@ class Command(BaseCommand):
             self.out("  ⚠ empresa demo SST inexistente — não há onde criar credenciais app", self.style.WARNING)
             return
 
-        # (cpf, nome, cargo, setor, email_app, senha_app)
+        # (cpf, nome, cargo, setor, email_app)
         trabalhadores = [
             ("111.222.333-44", "Luiz Oliveira",      "Técnico de Segurança do Trabalho", "Produção",
-             "luiz@app.local",   "Luiz@2026"),
+             "luiz@app.local"),
             ("333.444.555-66", "Carlos Alberto Lima", "Operador de Produção",            "Produção",
-             "carlos@app.local", "Carlos@2026"),
+             "carlos@app.local"),
         ]
 
-        for cpf, nome, cargo, setor, email_app, senha_app in trabalhadores:
+        for cpf, nome, cargo, setor, email_app in trabalhadores:
             # Cada trabalhador roda em seu próprio savepoint: uma falha aqui
             # NÃO pode abortar a transação inteira do upsert (senão nenhuma
             # credencial é persistida e os avaliadores recebem 404).
@@ -285,7 +295,7 @@ class Command(BaseCommand):
                 with transaction.atomic():
                     self._upsert_credencial_app(
                         FuncionarioSST, CredencialAppFuncionario,
-                        empresa, cpf, nome, cargo, setor, email_app, senha_app,
+                        empresa, cpf, nome, cargo, setor, email_app,
                     )
             except Exception as exc:  # noqa: BLE001
                 self.out(
@@ -295,7 +305,7 @@ class Command(BaseCommand):
 
     def _upsert_credencial_app(
         self, FuncionarioSST, CredencialAppFuncionario,
-        empresa, cpf, nome, cargo, setor, email_app, senha_app,
+        empresa, cpf, nome, cargo, setor, email_app,
     ):
         """Garante 1 FuncionarioSST + 1 CredencialAppFuncionario de forma
         idempotente, tratando explicitamente todos os conflitos do vínculo
@@ -333,7 +343,9 @@ class Command(BaseCommand):
         else:
             cred = CredencialAppFuncionario(funcionario=func, email=email_app)
 
-        cred.senha = make_password(senha_app)
+        # Conta existente só muda de senha quando a variável está definida.
+        if cred.pk is None or senha_do_ambiente(ENV_SENHA_DEMO_APP):
+            cred.senha = hash_senha_do_ambiente(ENV_SENHA_DEMO_APP)
         cred.ativo = True
         cred.save()
         self.out(f"  ✅ {email_app} garantido", self.style.SUCCESS)
@@ -686,7 +698,7 @@ class Command(BaseCommand):
             except Exception as exc:
                 self.out(f"  ⚠ {email} falhou (parcial): {exc}", self.style.WARNING)
 
-        self._recria_dono_saas()
+        self._avisa_dono_saas()
         self.out(f"\n  ✅ Refresh concluído!\n", self.style.SUCCESS)
 
     # ── Empresa SST ──────────────────────────────────────────────────────────
@@ -696,11 +708,11 @@ class Command(BaseCommand):
         pkg = DEMO_SST_PACOTE
         det = detalhes_pacote(pkg)
 
-        e, _ = Empresa.objects.update_or_create(
+        e, _ = Empresa.objects.get_or_create(
             email="demo.sst@solocrt.com",
             defaults=dict(
                 nome="SoloCRT Demo SST",
-                senha=make_password(DEMO_SENHA_ADMIN),
+                senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
                 tipo_conta=Empresa.TIPO_EMPRESA,
                 acesso_governo=False,
                 pacote_codigo=pkg,
@@ -713,7 +725,8 @@ class Command(BaseCommand):
         # Garante que a conta fique sempre alinhada ao pacote mais completo
         # da linha SST, mesmo quando o banco já possuía a versão antiga.
         e.nome = "SoloCRT Demo SST"
-        e.senha = make_password(DEMO_SENHA_ADMIN)
+        if senha_do_ambiente(ENV_SENHA_DEMO):
+            e.senha = hash_senha_do_ambiente(ENV_SENHA_DEMO)
         e.tipo_conta = Empresa.TIPO_EMPRESA
         e.acesso_governo = False
         e.pacote_codigo = pkg
@@ -732,30 +745,27 @@ class Command(BaseCommand):
             "max_dispositivos",
             "max_usuarios",
         ])
-        EmpresaUsuario.objects.update_or_create(
-            empresa=e,
-            email="ti@demo-sst.com",
-            defaults=dict(
-                nome="TI Demo SST",
-                senha=make_password("Ti@Demo2026"),
-                cargo="TI",
-                ativo=True,
-                is_admin=True,
-            ),
+        self._upsert_usuario_demo(
+            e, "ti@demo-sst.com", nome="TI Demo SST", cargo="TI", is_admin=True,
         )
-        EmpresaUsuario.objects.update_or_create(
-            empresa=e,
-            email="rh@demo-sst.com",
-            defaults=dict(
-                nome="RH Demo SST",
-                senha=make_password("Rh@Demo2026"),
-                cargo="RH",
-                ativo=True,
-                is_admin=False,
-            ),
+        self._upsert_usuario_demo(
+            e, "rh@demo-sst.com", nome="RH Demo SST", cargo="RH", is_admin=False,
         )
         self.out(f"  ✓ SST: {e.nome} (id={e.id})", self.style.SUCCESS)
         return e
+
+    def _upsert_usuario_demo(self, empresa, email, **campos):
+        """Cria ou atualiza o sub-usuário; só mexe na senha se configurada."""
+        from api.models import EmpresaUsuario
+        campos["ativo"] = True
+        if senha_do_ambiente(ENV_SENHA_DEMO):
+            campos["senha"] = hash_senha_do_ambiente(ENV_SENHA_DEMO)
+        usuario, criado = EmpresaUsuario.objects.update_or_create(
+            empresa=empresa, email=email, defaults=campos,
+        )
+        if criado and "senha" not in campos:
+            usuario.senha = hash_senha_do_ambiente(ENV_SENHA_DEMO)
+            usuario.save(update_fields=["senha"])
 
     # ── Empresa Farmácia ─────────────────────────────────────────────────────
     def _criar_empresa_farmacia(self):
@@ -770,7 +780,7 @@ class Command(BaseCommand):
         e = Empresa.objects.create(
             nome="SoloCRT Demo Farmácia",
             email="demo.farmacia@solocrt.com",
-            senha=make_password(DEMO_SENHA_FARM),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             tipo_conta=Empresa.TIPO_EMPRESA,
             acesso_governo=False,
             pacote_codigo=pkg,
@@ -782,19 +792,19 @@ class Command(BaseCommand):
         EmpresaUsuario.objects.create(
             empresa=e, nome="TI Demo Farmácia",
             email="ti@demo-farmacia.com",
-            senha=make_password("Ti@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="TI", ativo=True, is_admin=True,
         )
         EmpresaUsuario.objects.create(
             empresa=e, nome="Gestor Demo Farmácia",
             email="gestor@demo-farmacia.com",
-            senha=make_password("Gest@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="Gestor", ativo=True, is_admin=False,
         )
         EmpresaUsuario.objects.create(
             empresa=e, nome="Farmacêutico Demo",
             email="farm@demo-farmacia.com",
-            senha=make_password("Farm@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="Farmacêutico", ativo=True, is_admin=False,
         )
         self.out(f"  ✓ Farmácia: {e.nome} (id={e.id})", self.style.SUCCESS)
@@ -813,7 +823,7 @@ class Command(BaseCommand):
         e = Empresa.objects.create(
             nome="SoloCRT Demo Hospital",
             email="demo.hospital@solocrt.com",
-            senha=make_password(DEMO_SENHA_HOSP),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             tipo_conta=Empresa.TIPO_EMPRESA,
             acesso_governo=False,
             pacote_codigo=pkg,
@@ -825,19 +835,19 @@ class Command(BaseCommand):
         EmpresaUsuario.objects.create(
             empresa=e, nome="TI Demo Hospital",
             email="ti@demo-hospital.com",
-            senha=make_password("Ti@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="TI", ativo=True, is_admin=True,
         )
         EmpresaUsuario.objects.create(
             empresa=e, nome="Diretora Médica Demo",
             email="diretora@demo-hospital.com",
-            senha=make_password("Dir@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="Diretora Médica", ativo=True, is_admin=False,
         )
         EmpresaUsuario.objects.create(
             empresa=e, nome="Enfermeira Chefe Demo",
             email="enfermagem@demo-hospital.com",
-            senha=make_password("Enf@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="Enfermagem", ativo=True, is_admin=False,
         )
         self.out(f"  ✓ Hospital: {e.nome} (id={e.id})", self.style.SUCCESS)
@@ -856,7 +866,7 @@ class Command(BaseCommand):
         e = Empresa.objects.create(
             nome="SoloCRT Demo Governo",
             email="demo.governo@solocrt.com",
-            senha=make_password(DEMO_SENHA_GOV),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             tipo_conta=Empresa.TIPO_GOVERNO,
             acesso_governo=True,
             pacote_codigo=pkg,
@@ -868,19 +878,19 @@ class Command(BaseCommand):
         EmpresaUsuario.objects.create(
             empresa=e, nome="TI Demo Governo",
             email="ti@demo-governo.com",
-            senha=make_password("Ti@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="TI", ativo=True, is_admin=True,
         )
         EmpresaUsuario.objects.create(
             empresa=e, nome="Secretário de Saúde Demo",
             email="secretario@demo-governo.com",
-            senha=make_password("Sec@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="Secretário de Saúde", ativo=True, is_admin=False,
         )
         EmpresaUsuario.objects.create(
             empresa=e, nome="Epidemiologista Demo",
             email="epidemio@demo-governo.com",
-            senha=make_password("Epid@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="Epidemiologista", ativo=True, is_admin=False,
         )
         self.out(f"  ✓ Governo: {e.nome} (id={e.id})", self.style.SUCCESS)
@@ -899,7 +909,7 @@ class Command(BaseCommand):
         e = Empresa.objects.create(
             nome="SoloCRT Demo Plano de Saúde",
             email="demo.plano@solocrt.com",
-            senha=make_password(DEMO_SENHA_PLANO),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             tipo_conta=Empresa.TIPO_EMPRESA,
             acesso_governo=False,
             pacote_codigo=pkg,
@@ -911,19 +921,19 @@ class Command(BaseCommand):
         EmpresaUsuario.objects.create(
             empresa=e, nome="TI Demo Plano",
             email="ti@demo-plano.com",
-            senha=make_password("Ti@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="TI", ativo=True, is_admin=True,
         )
         EmpresaUsuario.objects.create(
             empresa=e, nome="Diretor Comercial Demo",
             email="comercial@demo-plano.com",
-            senha=make_password("Com@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="Diretor Comercial", ativo=True, is_admin=False,
         )
         EmpresaUsuario.objects.create(
             empresa=e, nome="Analista de Benefícios Demo",
             email="beneficios@demo-plano.com",
-            senha=make_password("Ben@Demo2026"),
+            senha=hash_senha_do_ambiente(ENV_SENHA_DEMO),
             cargo="Analista de Benefícios", ativo=True, is_admin=False,
         )
         self.out(f"  ✓ Plano de Saúde: {e.nome} (id={e.id})", self.style.SUCCESS)
@@ -1055,11 +1065,11 @@ class Command(BaseCommand):
         try:
             CredencialAppFuncionario.objects.create(
                 funcionario=luiz, email="luiz@app.local",
-                senha=make_password("Luiz@2026"), ativo=True,
+                senha=hash_senha_do_ambiente(ENV_SENHA_DEMO_APP), ativo=True,
             )
             CredencialAppFuncionario.objects.create(
                 funcionario=carlos, email="carlos@app.local",
-                senha=make_password("Carlos@2026"), ativo=True,
+                senha=hash_senha_do_ambiente(ENV_SENHA_DEMO_APP), ativo=True,
             )
         except Exception:
             pass
@@ -3255,42 +3265,42 @@ class Command(BaseCommand):
     # ─────────────────────────────────────────────────────────────────────────
     # DONO SAAS
     # ─────────────────────────────────────────────────────────────────────────
-    def _recria_dono_saas(self):
-        from api.models import DonoSaaS
-        dono, created = DonoSaaS.objects.get_or_create(
-            email="owner@solocrt.com",
-            defaults={
-                "nome": "Operação SoloCRT",
-                "senha": make_password("Owner@SoloCRT2026"),
-                "ativo": True,
-            },
-        )
-        if not created:
-            # Garante que está ativo mesmo se já existia
-            if not dono.ativo:
-                dono.ativo = True
-                dono.save(update_fields=["ativo"])
-        self.out(f"  ✓ DonoSaaS {'criado' if created else 'já existe'}", self.style.SUCCESS)
+    def _avisa_dono_saas(self):
+        """O acesso do dono não é conta de demonstração.
+
+        Este comando criava o dono com senha fixa e reativava a conta se alguém
+        a tivesse desligado. Quem provisiona o dono é bootstrap_acessos, com
+        SOLUSCRT_BOOTSTRAP_OWNER_EMAIL e SOLUSCRT_BOOTSTRAP_OWNER_PASSWORD.
+        """
+        self.out("  ↷ Acesso do dono: use bootstrap_acessos (variáveis SOLUSCRT_BOOTSTRAP_OWNER_*)")
+
+    def _avisa_senhas_ausentes(self):
+        for nome in (ENV_SENHA_DEMO, ENV_SENHA_DEMO_APP):
+            if not senha_do_ambiente(nome):
+                self.out(
+                    f"  ⚠ {nome} não definida: contas novas ficam sem login; "
+                    "contas existentes mantêm a senha atual.",
+                    self.style.WARNING,
+                )
 
     # ─────────────────────────────────────────────────────────────────────────
     # RESUMO FINAL
     # ─────────────────────────────────────────────────────────────────────────
     def _imprimir_resumo(self):
-        self.out("📋 CREDENCIAIS DOS AMBIENTES DEMO", self.style.MIGRATE_HEADING)
+        self.out("📋 CONTAS DOS AMBIENTES DEMO", self.style.MIGRATE_HEADING)
         self.out("")
         self.out("┌──────────────────────────────────────────────────────────────┐")
-        self.out("│  AMBIENTE           EMAIL                       SENHA        │")
+        self.out("│  AMBIENTE           EMAIL                                    │")
         self.out("├──────────────────────────────────────────────────────────────┤")
-        self.out("│  SST (empresa)      demo.sst@solocrt.com       Demo@SST2026 │")
-        self.out("│  Farmácia           demo.farmacia@solocrt.com  Demo@Farm2026│")
-        self.out("│  Hospital           demo.hospital@solocrt.com  Demo@Hosp2026│")
-        self.out("│  Governo            demo.governo@solocrt.com   Demo@Gov2026 │")
-        self.out("│  Plano de Saúde     demo.plano@solocrt.com     Demo@Plano2026│")
-        self.out("│  DonoSaaS           owner@solocrt.com          Owner@...    │")
+        self.out("│  SST (empresa)      demo.sst@solocrt.com                    │")
+        self.out("│  Farmácia           demo.farmacia@solocrt.com               │")
+        self.out("│  Hospital           demo.hospital@solocrt.com               │")
+        self.out("│  Governo            demo.governo@solocrt.com                │")
+        self.out("│  Plano de Saúde     demo.plano@solocrt.com                   │")
         self.out("├──────────────────────────────────────────────────────────────┤")
         self.out("│  APP TRABALHADOR (SST)                                       │")
-        self.out("│  Luiz Oliveira      luiz@app.local              Luiz@2026    │")
-        self.out("│  Carlos Lima        carlos@app.local            Carlos@2026  │")
+        self.out("│  Luiz Oliveira      luiz@app.local                           │")
+        self.out("│  Carlos Lima        carlos@app.local                         │")
         self.out("├──────────────────────────────────────────────────────────────┤")
         self.out("│  DEMO SST                                                    │")
         self.out("│  12 funcionários   35 EPIs c/ CAs válidos                   │")

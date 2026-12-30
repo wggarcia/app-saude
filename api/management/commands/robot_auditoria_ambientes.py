@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -210,7 +211,7 @@ class Command(BaseCommand):
 
     def _provision_segment(self, cfg: SegmentConfig, run_tag: str) -> dict[str, Any]:
         suffix = cfg.slug.replace("_", "-")
-        senha = "SenhaRobo123!"
+        senha = secrets.token_urlsafe(24)
         pacote = detalhes_pacote(cfg.pacote)
 
         empresa = Empresa.objects.create(

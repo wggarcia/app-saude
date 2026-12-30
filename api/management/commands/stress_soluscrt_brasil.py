@@ -1,5 +1,6 @@
 import json
 import random
+import secrets
 import statistics
 import time
 from datetime import timedelta
@@ -11,6 +12,7 @@ from django.test import Client
 from django.utils import timezone
 
 from api.models import AlertaGovernamental, Empresa, RegistroSintoma
+from api.services.credenciais import hash_senha_inutilizavel
 from api.views import _indice_temporal_publico
 
 
@@ -51,6 +53,10 @@ REGIOES_BRASIL = [
     ("Sul", "Rio Grande do Sul", "Porto Alegre", "Centro Histórico", -30.0346, -51.2177, "respiratorio"),
     ("Sul", "Santa Catarina", "Florianópolis", "Centro", -27.5949, -48.5482, "respiratorio"),
 ]
+
+
+# Aleatória por execução: as contas de stress não podem ter senha conhecida.
+SENHA_STRESS = secrets.token_urlsafe(24)
 
 
 class Command(BaseCommand):
@@ -150,7 +156,7 @@ class Command(BaseCommand):
             email="populacao@solocrt.com",
             defaults={
                 "nome": "SoloCRT Populacao",
-                "senha": make_password("publico_app"),
+                "senha": hash_senha_inutilizavel(),
                 "ativo": True,
                 "plano": "publico",
                 "pacote_codigo": "governo_estado",
@@ -165,7 +171,7 @@ class Command(BaseCommand):
             email=email,
             defaults={
                 "nome": nome,
-                "senha": make_password("123456"),
+                "senha": make_password(SENHA_STRESS),
                 "ativo": True,
                 "tipo_conta": tipo,
                 "acesso_governo": tipo == Empresa.TIPO_GOVERNO,
@@ -184,7 +190,7 @@ class Command(BaseCommand):
             endpoint,
             data=json.dumps({
                 "email": email,
-                "senha": "123456",
+                "senha": SENHA_STRESS,
                 "device_id": f"{TEST_PREFIX}-{endpoint.strip('/').replace('/', '-')}",
                 "force_login": True,
             }),

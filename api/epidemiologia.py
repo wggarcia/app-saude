@@ -6,11 +6,13 @@ from datetime import timedelta
 import json
 import logging
 import os
+import secrets
 import sys
 from time import time
 
 logger = logging.getLogger(__name__)
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Avg, Count, Q
 from django.db.models.functions import TruncDate
@@ -215,7 +217,6 @@ PUBLIC_APP_EMAIL = "populacao@solocrt.com"
 # Tenant isolado para a simulação de demo (estande/apresentação).
 # Nunca é acessado pelo endpoint real — só pelo endpoint de simulação.
 DEMO_APP_EMAIL = "demo.simulacao@soluscrt.com"
-DEMO_ACCESS_TOKEN = "riw2026-soluscrt-demo"
 
 
 def _get_demo_empresa():
@@ -1850,8 +1851,12 @@ def build_demo_panorama_payload():
 
 
 def panorama_simulacao_nacional(request, token):
-    """Endpoint exclusivo da simulação de estande — acesso por token fixo."""
-    if token != DEMO_ACCESS_TOKEN:
+    """Endpoint exclusivo da simulação de estande — acesso por token.
+
+    O token vem de SOLUSCRT_SIMULACAO_TOKEN. Sem ele a rota fica desligada.
+    """
+    esperado = settings.SIMULACAO_ACCESS_TOKEN
+    if not esperado or not secrets.compare_digest(token.encode(), esperado.encode()):
         from django.http import Http404
         raise Http404
     payload = build_demo_panorama_payload()

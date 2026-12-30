@@ -1397,15 +1397,15 @@ def _seed_empresa(empresa):
                 pass
 
     # ── Credenciais APP (2 funcionários) ──────────────────────────────────────
+    from .services.credenciais import ENV_SENHA_DEMO_APP, hash_senha_do_ambiente
     app_credentials = [
-        (funcionarios[0], "colaborador.demo@app.local", "ColabDemo@2026"),
-        (funcionarios[1], "ana.demo@app.local",         "AnaDemo@2026"),
+        (funcionarios[0], "colaborador.demo@app.local"),
+        (funcionarios[1], "ana.demo@app.local"),
     ]
-    for func, email_app, senha_app in app_credentials:
-        from django.contrib.auth.hashers import make_password as _mkpwd
+    for func, email_app in app_credentials:
         _, created = CredencialAppFuncionario.objects.get_or_create(
             funcionario=func,
-            defaults={"email": email_app, "senha": _mkpwd(senha_app), "ativo": True},
+            defaults={"email": email_app, "senha": hash_senha_do_ambiente(ENV_SENHA_DEMO_APP), "ativo": True},
         )
         if created:
             criados.append("credencial_app")

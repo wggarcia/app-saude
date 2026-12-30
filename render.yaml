@@ -119,6 +119,13 @@ services:
         sync: false
       - key: SOLUSCRT_BOOTSTRAP_RESET_PASSWORDS
         value: "false"
+      # Senhas das contas demo e token da simulação — configurar no painel
+      - key: SOLUSCRT_DEMO_SENHA
+        sync: false
+      - key: SOLUSCRT_DEMO_APP_SENHA
+        sync: false
+      - key: SOLUSCRT_SIMULACAO_TOKEN
+        sync: false
 
   # ── Alertas SST — cron diário 08:00 BRT (11:00 UTC) ──────────────────────
   - type: cron

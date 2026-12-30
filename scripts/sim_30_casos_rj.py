@@ -14,7 +14,7 @@ Para apagar os casos de simulação depois:
 
 import uuid
 import random
-from django.contrib.auth.hashers import make_password
+from api.services.credenciais import hash_senha_inutilizavel
 from api.models import Empresa, RegistroSintoma
 from api.middleware import _rls_set_empresa as _set_rls
 from api.classificador_doencas import classificar
@@ -27,7 +27,7 @@ empresa, _ = Empresa.objects.get_or_create(
     email="populacao@solocrt.com",
     defaults={
         "nome": "SoloCRT Populacao",
-        "senha": make_password("publico_app"),
+        "senha": hash_senha_inutilizavel(),
         "ativo": True,
         "plano": "publico",
         "pacote_codigo": "governo_estado",
